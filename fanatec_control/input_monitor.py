@@ -258,23 +258,23 @@ class InputMonitor:
         return self._play_effect(effect, 0.35)
 
     def test_sine_rumble(self, strength_pct: int = 25) -> tuple[bool, str]:
-        """Sine vibration test (1% to 100%)."""
+        """Crisp high-frequency (~42 Hz) sine vibration test (1% to 100%)."""
         pct = max(1, min(100, strength_pct))
         mag = int(32767 * (pct / 100.0))
         periodic = ff.Periodic(
             waveform=ecodes.FF_SINE,
-            period=85,
+            period=24,  # ~42 Hz: rapid, tight micro-vibrations without wide wheel throw
             magnitude=mag,
             offset=0,
             phase=0,
-            envelope=ff.Envelope(60, 0, 100, 0),
+            envelope=ff.Envelope(40, 0, 80, 0),
         )
         effect = ff.Effect(
             ecodes.FF_PERIODIC,
             -1,
             0x4000,
             ff.Trigger(0, 0),
-            ff.Replay(500, 0),
+            ff.Replay(450, 0),
             ff.EffectType(ff_periodic_effect=periodic),
         )
-        return self._play_effect(effect, 0.55)
+        return self._play_effect(effect, 0.50)
