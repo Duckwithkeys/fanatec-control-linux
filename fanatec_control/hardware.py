@@ -305,11 +305,27 @@ class FanatecHardware:
             br = led_path / "brightness"
             max_br_txt = _read_text(led_path / "max_brightness", "255")
             try:
-                max_br = int(max_br_txt)
+                max_br = max(1, int(max_br_txt))
             except ValueError:
                 max_br = 255
+
             if mi.exists():
-                mi.write_text(f"{r} {g} {b}" if on else "0 0 0", encoding="utf-8")
+                mmax_txt = _read_text(led_path / "multi_max_intensity", "255 255 255")
+                parts = mmax_txt.split()
+                try:
+                    mmax = [max(1, int(x)) for x in parts[:3]]
+                    if len(mmax) < 3:
+                        mmax = [255, 255, 255]
+                except ValueError:
+                    mmax = [255, 255, 255]
+                if on:
+                    sr = min(mmax[0], int(round((r / 255.0) * mmax[0])))
+                    sg = min(mmax[1], int(round((g / 255.0) * mmax[1])))
+                    sb = min(mmax[2], int(round((b / 255.0) * mmax[2])))
+                    mi.write_text(f"{sr} {sg} {sb}", encoding="utf-8")
+                else:
+                    mi.write_text("0 0 0", encoding="utf-8")
+
             if br.exists():
                 br.write_text(str(max_br if on else 0), encoding="utf-8")
             return True
@@ -345,32 +361,55 @@ class FanatecHardware:
         ]
         ok_any = False
 
-        # Test 7-segment display: light up 111 -> 888 (all segments)
-        if has_display:
-            if self.set_display(111):
-                ok_any = True
-
-        for i, p in enumerate(rpm_leds):
-            r, g, b = colors[i % len(colors)]
-            if self.set_led_rgb(p, r, g, b, True):
-                ok_any = True
-            if has_display and i in (2, 5):
-                self.set_display(333 if i == 2 else 888)
-            time.sleep(0.06)
-
+        # Flicker display (works on 7-segment displays AND Formula V2 OLED)
         if has_display:
             if self.set_display(888):
                 ok_any = True
 
-        for p in flag_leds:
-            if self.set_led_rgb(p, 0, 140, 255, True):
-                ok_any = True
-            time.sleep(0.05)
+        if len(rpm_leds) == 1:
+            # Single-LED RevStripe (e.g. CSL P1 V2): cycle Green -> Yellow -> Red -> Blue -> White
+            stripe = rpm_leds[0]
+            cycle = [
+                ((0, 255, 0), 111),
+                ((255, 255, 0), 333),
+                ((255, 0, 0), 888),
+                ((0, 0, 255), None),
+                ((255, 255, 255), 888),
+            ]
+            for (r, g, b), dval in cycle:
+                if self.set_led_rgb(stripe, r, g, b, True):
+                    ok_any = True
+                if has_display:
+                    self.set_display(dval)
+                time.sleep(0.22)
+        else:
+            for i, p in enumerate(rpm_leds):
+                r, g, b = colors[i % len(colors)]
+                if self.set_led_rgb(p, r, g, b, True):
+                    ok_any = True
+                if has_display and i in (1, 3, 5, 7):
+                    self.set_display(None if i in (1, 5) else 888)
+                time.sleep(0.07)
+
+            if has_display:
+                if self.set_display(888):
+                    ok_any = True
+
+            for p in flag_leds:
+                if self.set_led_rgb(p, 0, 140, 255, True):
+                    ok_any = True
+                time.sleep(0.05)
+
+            if has_display:
+                time.sleep(0.18)
+                self.set_display(None)
+                time.sleep(0.14)
+                self.set_display(888)
 
         if not ok_any:
             return False, "Permission denied on LEDs — click 'Enable Permissions' at the top"
 
-        time.sleep(0.75)
+        time.sleep(0.45)
         for p in self.info.led_paths:
             self.set_led_rgb(p, 0, 0, 0, False)
         if has_display:
