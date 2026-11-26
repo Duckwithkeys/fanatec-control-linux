@@ -139,7 +139,12 @@ class PedalBarView(Gtk.DrawingArea):
         self._accel = 0.0
         self._brake = 0.0
         self._clutch = 0.0
+        self._two_pedal = True
         self.set_draw_func(self._on_draw)
+
+    def set_two_pedal(self, enabled: bool) -> None:
+        self._two_pedal = enabled
+        self.queue_draw()
 
     def set_values(self, accel: float, brake: float, clutch: float) -> None:
         self._accel = max(0.0, min(1.0, accel))
@@ -148,11 +153,17 @@ class PedalBarView(Gtk.DrawingArea):
         self.queue_draw()
 
     def _on_draw(self, _area: Gtk.DrawingArea, cr: cairo.Context, w: int, h: int) -> None:
-        bars = [
-            ("CLUTCH", self._clutch, (0.20, 0.56, 0.95)),
-            ("BRAKE", self._brake, (0.88, 0.13, 0.20)),
-            ("GAS", self._accel, (0.16, 0.78, 0.42)),
-        ]
+        if self._two_pedal:
+            bars = [
+                ("BRAKE", self._brake, (0.88, 0.13, 0.20)),
+                ("GAS", self._accel, (0.16, 0.78, 0.42)),
+            ]
+        else:
+            bars = [
+                ("CLUTCH", self._clutch, (0.20, 0.56, 0.95)),
+                ("BRAKE", self._brake, (0.88, 0.13, 0.20)),
+                ("GAS", self._accel, (0.16, 0.78, 0.42)),
+            ]
         pad_x = 14.0
         top_y = 26.0
         bot_y = h - 28.0
@@ -212,13 +223,15 @@ class JoystickView(Gtk.DrawingArea):
         self._jy = 0.0
         self._hx = 0
         self._hy = 0
+        self._funky_press = False
         self.set_draw_func(self._on_draw)
 
-    def set_values(self, jx: float, jy: float, hx: int, hy: int) -> None:
+    def set_values(self, jx: float, jy: float, hx: int, hy: int, funky_press: bool = False) -> None:
         self._jx = max(-1.0, min(1.0, jx))
         self._jy = max(-1.0, min(1.0, jy))
         self._hx = hx
         self._hy = hy
+        self._funky_press = funky_press
         self.queue_draw()
 
     def _on_draw(self, _area: Gtk.DrawingArea, cr: cairo.Context, w: int, h: int) -> None:
@@ -283,6 +296,9 @@ class JoystickView(Gtk.DrawingArea):
             cr.rectangle(rx, ry, bw, bw)
             cr.fill()
 
-        cr.set_source_rgba(1.0, 1.0, 1.0, 0.22)
-        cr.arc(cx2, cy2, 7.0, 0, math.tau)
+        if self._funky_press:
+            cr.set_source_rgba(0.88, 0.13, 0.20, 1.0)
+        else:
+            cr.set_source_rgba(1.0, 1.0, 1.0, 0.22)
+        cr.arc(cx2, cy2, 7.5, 0, math.tau)
         cr.fill()

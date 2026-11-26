@@ -27,6 +27,7 @@ class InputState:
     joy_y: float = 0.0              # -1.0 to +1.0
     hat_x: int = 0                  # -1, 0, +1
     hat_y: int = 0                  # -1, 0, +1
+    funky_press: bool = False       # FunkySwitch center push button
     handbrake: float = 0.0          # 0.0 to 1.0
     pressed_buttons: Set[int] = field(default_factory=set)
     button_codes: list[int] = field(default_factory=list)
@@ -87,6 +88,7 @@ class InputMonitor:
                 joy_y=self.state.joy_y,
                 hat_x=self.state.hat_x,
                 hat_y=self.state.hat_y,
+                funky_press=self.state.funky_press,
                 handbrake=self.state.handbrake,
                 pressed_buttons=set(self.state.pressed_buttons),
                 button_codes=list(self.state.button_codes),
@@ -114,17 +116,21 @@ class InputMonitor:
         if code == ecodes.ABS_X:
             self.state.steering_raw = value
             self.state.steering_norm = self._norm_signed(code, value)
-        elif code == ecodes.ABS_Y:
+        elif code == ecodes.ABS_Z:
+            # hid-fanatecff maps Accelerator (Gas) to ABS_Z
             self.state.accel_raw = value
             self.state.accel = self._norm(code, value, invert=True)
-        elif code == ecodes.ABS_Z:
+        elif code == ecodes.ABS_RZ:
+            # hid-fanatecff maps Brake to ABS_RZ
             self.state.brake_raw = value
             self.state.brake = self._norm(code, value, invert=True)
-        elif code == ecodes.ABS_RZ:
+        elif code == ecodes.ABS_Y:
+            # hid-fanatecff maps Clutch to ABS_Y
             self.state.clutch_raw = value
             self.state.clutch = self._norm(code, value, invert=True)
         elif code == ecodes.ABS_RX:
-            self.state.joy_x = self._norm_signed(code, value)
+            # Negate X so moving left moves left on screen
+            self.state.joy_x = -self._norm_signed(code, value)
         elif code == ecodes.ABS_RY:
             self.state.joy_y = self._norm_signed(code, value)
         elif code == ecodes.ABS_HAT0X:
@@ -181,6 +187,9 @@ class InputMonitor:
                                 self.state.recent_events.appendleft(f"[{ts}] {label}")
                             else:
                                 self.state.pressed_buttons.discard(event.code)
+                            # FunkySwitch center press is typically Button #25 on Formula V2 / Fanatec rims
+                            if bnum == 25:
+                                self.state.funky_press = bool(event.value)
             except OSError:
                 with self._lock:
                     self.state.connected = False

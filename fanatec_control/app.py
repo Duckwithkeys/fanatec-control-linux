@@ -373,12 +373,19 @@ class FanatecControlWindow(Adw.ApplicationWindow):
         ped_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         ped_card.add_css_class("panel-card")
         ped_card.set_size_request(240, -1)
+        p_hdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         p_lbl = Gtk.Label(label="LINEAR PEDALS (16-BIT)", xalign=0)
         p_lbl.add_css_class("card-title")
-        ped_card.append(p_lbl)
+        p_lbl.set_hexpand(True)
+        p_hdr.append(p_lbl)
+        self._two_pedal_btn = Gtk.ToggleButton(label="2-Pedal")
+        self._two_pedal_btn.set_active(True)
+        self._two_pedal_btn.connect("toggled", self._on_two_pedal_toggled)
+        p_hdr.append(self._two_pedal_btn)
+        ped_card.append(p_hdr)
         self._pedal_view = PedalBarView()
         ped_card.append(self._pedal_view)
-        self._pedal_raw_lbl = Gtk.Label(label="Gas: 0%  •  Brake: 0%  •  Clutch: 0%", xalign=0.5)
+        self._pedal_raw_lbl = Gtk.Label(label="Brake: 0%  •  Gas: 0%", xalign=0.5)
         self._pedal_raw_lbl.add_css_class("dim-label")
         ped_card.append(self._pedal_raw_lbl)
         mid.append(ped_card)
@@ -950,14 +957,24 @@ class FanatecControlWindow(Adw.ApplicationWindow):
             self._btn_flow.append(lbl)
             self._btn_pills[code] = lbl
 
+    def _on_two_pedal_toggled(self, btn: Gtk.ToggleButton) -> None:
+        two = btn.get_active()
+        btn.set_label("2-Pedal" if two else "3-Pedal")
+        self._pedal_view.set_two_pedal(two)
+
     def _poll_inputs(self) -> bool:
         st = self.monitor.snapshot()
         self._wheel_view.set_angle(st.steering_norm, self.hw.info.range_deg)
         self._pedal_view.set_values(st.accel, st.brake, st.clutch)
-        self._pedal_raw_lbl.set_label(
-            f"Gas: {st.accel * 100:.0f}%  •  Brake: {st.brake * 100:.0f}%  •  Clutch: {st.clutch * 100:.0f}%"
-        )
-        self._joy_view.set_values(st.joy_x, st.joy_y, st.hat_x, st.hat_y)
+        if self._two_pedal_btn.get_active():
+            self._pedal_raw_lbl.set_label(
+                f"Brake: {st.brake * 100:.0f}%  •  Gas: {st.accel * 100:.0f}%"
+            )
+        else:
+            self._pedal_raw_lbl.set_label(
+                f"Clutch: {st.clutch * 100:.0f}%  •  Brake: {st.brake * 100:.0f}%  •  Gas: {st.accel * 100:.0f}%"
+            )
+        self._joy_view.set_values(st.joy_x, st.joy_y, st.hat_x, st.hat_y, st.funky_press)
         self._last_btn_lbl.set_label(st.last_button_label)
 
         if st.button_codes:
