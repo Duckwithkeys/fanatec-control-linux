@@ -157,6 +157,10 @@ class InputMonitor:
 
         with self._lock:
             self.state.connected = True
+            self.state.pressed_buttons.clear()
+            self.state.hat_x = 0
+            self.state.hat_y = 0
+            self.state.funky_press = False
             self.state.button_codes = btn_codes
             for code, absinfo in abs_caps:
                 self._axis_ranges[code] = (absinfo.min, absinfo.max)
@@ -190,6 +194,15 @@ class InputMonitor:
                             # FunkySwitch center press is typically Button #25 on Formula V2 / Fanatec rims
                             if bnum == 25:
                                 self.state.funky_press = bool(event.value)
+                            # Also mirror standard DPAD keycodes onto hat_x / hat_y (used by some CSL rims)
+                            if event.code == ecodes.BTN_DPAD_UP:
+                                self.state.hat_y = -1 if event.value else 0
+                            elif event.code == ecodes.BTN_DPAD_DOWN:
+                                self.state.hat_y = 1 if event.value else 0
+                            elif event.code == ecodes.BTN_DPAD_LEFT:
+                                self.state.hat_x = -1 if event.value else 0
+                            elif event.code == ecodes.BTN_DPAD_RIGHT:
+                                self.state.hat_x = 1 if event.value else 0
             except OSError:
                 with self._lock:
                     self.state.connected = False

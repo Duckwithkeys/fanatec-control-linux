@@ -169,6 +169,9 @@ def _load_picture(filename: str, max_w: int = 190, max_h: int = 130) -> Gtk.Pict
 
 
 def _set_picture_file(pic: Gtk.Picture, filename: str, max_w: int = 190, max_h: int = 130) -> None:
+    if not filename:
+        pic.set_pixbuf(None)
+        return
     path = ASSETS_DIR / filename
     if path.exists():
         try:
@@ -1029,10 +1032,10 @@ class FanatecControlWindow(Adw.ApplicationWindow):
         self._perm_banner.set_revealed(needs_perm)
         self._compat_banner.set_revealed(info.is_compat_mode)
 
-        self._wheel_view.set_image(ASSETS_DIR / info.rim_asset)
+        self._wheel_view.set_image((ASSETS_DIR / info.rim_asset) if info.rim_asset else None)
 
         for asset, (card, badge) in self._garage_cards.items():
-            is_cur = (asset == info.rim_asset and bool(info.hid_path))
+            is_cur = bool(info.rim_asset) and (asset == info.rim_asset) and bool(info.hid_path)
             card.remove_css_class("panel-card")
             card.remove_css_class("panel-card-active")
             card.add_css_class("panel-card-active" if is_cur else "panel-card")
@@ -1045,9 +1048,9 @@ class FanatecControlWindow(Adw.ApplicationWindow):
                 badge.set_label("STANDBY")
                 badge.add_css_class("dim-label")
 
-        if info.event_path != self._last_event_path:
-            self._last_event_path = info.event_path or ""
-            self.monitor.start(info.event_path)
+        # Always re-open evdev on hot-swap / rescan so new rim capabilities & buttons are picked up cleanly
+        self._last_event_path = info.event_path or ""
+        self.monitor.start(info.event_path)
 
         self._load_tuning_into_ui()
         self._last_rim_sig = f"{info.usb_id}:{info.rim_id}:{info.rim_name}:{info.event_path}"

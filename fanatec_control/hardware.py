@@ -55,15 +55,17 @@ def _read_text(path: Path, default: str = "") -> str:
 
 
 def match_rim_asset(rim_name: str, rim_id: str) -> str:
-    """Return the PNG filename best matching the attached Fanatec steering wheel."""
-    name_l = rim_name.lower()
+    """Return the PNG filename best matching the attached Fanatec steering wheel, or '' for generic."""
+    name_l = rim_name.lower().strip()
+    if not name_l or "no steering wheel" in name_l or rim_id in ("", "0"):
+        return ""
     if "formula" in name_l or rim_id == "10":
         return "wheel_formula_v2.png"
     if "flat" in name_l or "universal hub" in name_l or "podium hub" in name_l:
         return "wheel_flat2_v2.png"
-    if "p1" in name_l or "csl" in name_l or "bmw" in name_l or "gt" in name_l:
+    if "p1" in name_l or "csl" in name_l:
         return "wheel_csl_p1_v2.png"
-    return "wheel_csl_p1_v2.png"
+    return ""
 
 
 @dataclass
@@ -76,7 +78,7 @@ class FanatecDeviceInfo:
     base_name: str = "No Fanatec Wheelbase Detected"
     rim_name: str = "No Steering Wheel Attached"
     rim_id: str = ""
-    rim_asset: str = "wheel_formula_v2.png"
+    rim_asset: str = ""
     fw_base: str = "—"
     fw_rim: str = "—"
     range_deg: int = 900
