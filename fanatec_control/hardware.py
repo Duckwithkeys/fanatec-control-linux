@@ -150,15 +150,24 @@ class FanatecHardware:
         if ev_matches:
             info.event_path = f"/dev/input/{Path(ev_matches[0]).name}"
 
-        # Tuning menu sysfs
+        # Tuning menu sysfs (check both /sys/class/ftec_tuning and device-local ftec_tuning)
         tuning_class = Path("/sys/class/ftec_tuning")
-        if tuning_class.exists():
-            t_entries = [p for p in tuning_class.iterdir() if p.is_dir()]
-            if t_entries:
-                info.tuning_path = t_entries[0]
-                info.has_tuning = True
-                sen_path = info.tuning_path / "SEN"
-                info.tuning_writable = os.access(sen_path, os.W_OK) if sen_path.exists() else False
+        t_entries = []
+        try:
+            if tuning_class.exists():
+                t_entries = [p for p in tuning_class.iterdir() if p.is_dir()]
+        except PermissionError:
+            t_entries = []
+        if not t_entries and (primary / "ftec_tuning").exists():
+            try:
+                t_entries = [p for p in (primary / "ftec_tuning").iterdir() if p.is_dir()]
+            except PermissionError:
+                t_entries = []
+        if t_entries:
+            info.tuning_path = t_entries[0]
+            info.has_tuning = True
+            sen_path = info.tuning_path / "SEN"
+            info.tuning_writable = os.access(sen_path, os.W_OK) if sen_path.exists() else False
 
         # Current range
         sen_val = self.read_tuning("SEN", info.tuning_path)
@@ -278,9 +287,10 @@ class FanatecHardware:
             f"cat << 'EOF' > {rule_path}\n"
             f"{UDEV_RULE_CONTENT}"
             f"EOF\n"
+            f"chmod 755 /sys/class/ftec_tuning /sys/class/ftec_wheel /sys/bus/hid/drivers/fanatec/0003:* 2>/dev/null || true\n"
+            f"chmod 755 /sys/class/ftec_tuning/* /sys/class/ftec_wheel/* 2>/dev/null || true\n"
             f"udevadm control --reload-rules\n"
             f"udevadm trigger --subsystem-match=ftec_tuning --subsystem-match=leds --subsystem-match=hid\n"
-            f"chmod 755 /sys/bus/hid/drivers/fanatec/0003:* /sys/class/ftec_tuning/* /sys/class/ftec_wheel/* 2>/dev/null || true\n"
             f"for d in /sys/class/ftec_tuning/*; do [ -d \"$d\" ] && find \"$d/\" -maxdepth 1 -type f -exec chmod 666 {{}} + 2>/dev/null || true; done\n"
             f"for d in /sys/class/ftec_wheel/*; do [ -d \"$d\" ] && find \"$d/\" -maxdepth 2 -type f \\( -name brightness -o -name multi_intensity \\) -exec chmod 666 {{}} + 2>/dev/null || true; done\n"
         )

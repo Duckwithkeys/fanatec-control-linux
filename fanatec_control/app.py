@@ -903,7 +903,9 @@ class FanatecControlWindow(Adw.ApplicationWindow):
             self._mode_badge.set_label("PC MODE (RED)")
             self._mode_badge.add_css_class("badge-ok")
 
-        self._perm_banner.set_revealed(info.has_tuning and not info.tuning_writable)
+        self._perm_banner.set_revealed(
+            bool(info.hid_path) and not info.is_compat_mode and not info.tuning_writable
+        )
         self._compat_banner.set_revealed(info.is_compat_mode)
 
         # Update wheel PNG in live rotating view
