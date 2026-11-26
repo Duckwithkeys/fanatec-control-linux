@@ -243,19 +243,20 @@ class InputMonitor:
             return False, f"FFB test failed: {exc}"
 
     def test_constant_nudge(self, direction: int, strength_pct: int = 25) -> tuple[bool, str]:
-        """Constant-force test (1% to 100%). direction: -1 left, +1 right."""
+        """Smooth ramped left/right constant-force test scaled safely from FF %."""
         pct = max(1, min(100, strength_pct))
-        level = int(32767 * (pct / 100.0)) * (1 if direction >= 0 else -1)
-        const = ff.Constant(level=level)
+        # Scale test pulse to 45% of FF with smooth ramp-in/fade-out so it feels firm without snapping
+        level = int(32767 * (pct / 100.0) * 0.45) * (1 if direction >= 0 else -1)
+        const = ff.Constant(level=level, envelope=ff.Envelope(90, 0, 110, 0))
         effect = ff.Effect(
             ecodes.FF_CONSTANT,
             -1,
             0x4000,
             ff.Trigger(0, 0),
-            ff.Replay(320, 0),
+            ff.Replay(240, 0),
             ff.EffectType(ff_constant_effect=const),
         )
-        return self._play_effect(effect, 0.35)
+        return self._play_effect(effect, 0.28)
 
     def test_sine_rumble(self, strength_pct: int = 25) -> tuple[bool, str]:
         """Crisp high-frequency (~42 Hz) sine vibration test (1% to 100%)."""
