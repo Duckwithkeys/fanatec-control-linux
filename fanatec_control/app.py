@@ -1011,21 +1011,47 @@ class FanatecControlWindow(Adw.ApplicationWindow):
 
         self._mode_badge.remove_css_class("badge-ok")
         self._mode_badge.remove_css_class("badge-warn")
-        if not info.hid_path:
+        if info.mode == "PC":
+            self._mode_badge.set_label("PC MODE (RED)")
+            self._mode_badge.add_css_class("badge-ok")
+            self._compat_banner.set_revealed(False)
+        elif info.mode == "COMP":
+            self._mode_badge.set_label("COMP MODE (YELLOW)")
+            self._mode_badge.add_css_class("badge-warn")
+            self._compat_banner.set_title(
+                "Wheelbase is in Compatibility Mode (Yellow LED) — tap the power button to switch to PC Mode (Red LED)"
+            )
+            self._compat_banner.set_revealed(True)
+        elif info.mode == "XBOX":
+            self._mode_badge.set_label("XBOX MODE (GREEN)")
+            self._mode_badge.add_css_class("badge-warn")
+            self._compat_banner.set_title(
+                "Wheelbase is in Xbox Mode (Green LED) — tap the power button to switch to PC Mode (Red LED) for Linux"
+            )
+            self._compat_banner.set_revealed(True)
+        elif info.mode == "PS":
+            self._mode_badge.set_label("PS MODE (BLUE)")
+            self._mode_badge.add_css_class("badge-warn")
+            self._compat_banner.set_title(
+                "Wheelbase is in PlayStation Mode (Blue LED) — tap the power button to switch to PC Mode (Red LED) for Linux"
+            )
+            self._compat_banner.set_revealed(True)
+        elif info.mode == "NON_PC":
+            self._mode_badge.set_label("NON-PC MODE")
+            self._mode_badge.add_css_class("badge-warn")
+            self._compat_banner.set_title(
+                f"Fanatec wheelbase detected ({info.usb_id}) but not in PC Mode — tap the power button to switch to PC Mode (Red LED)"
+            )
+            self._compat_banner.set_revealed(True)
+        else:
             self._mode_badge.set_label("DISCONNECTED")
             self._mode_badge.add_css_class("badge-warn")
-        elif info.is_compat_mode:
-            self._mode_badge.set_label("COMPAT MODE")
-            self._mode_badge.add_css_class("badge-warn")
-        else:
-            self._mode_badge.set_label("PC MODE")
-            self._mode_badge.add_css_class("badge-ok")
+            self._compat_banner.set_revealed(False)
 
-        needs_perm = bool(info.hid_path) and not info.is_compat_mode and (
+        needs_perm = bool(info.hid_path) and info.mode == "PC" and (
             not info.tuning_writable or not info.leds_writable
         )
         self._perm_banner.set_revealed(needs_perm)
-        self._compat_banner.set_revealed(info.is_compat_mode)
 
         rim_img_path = (ASSETS_DIR / info.rim_asset) if info.rim_asset else None
         self._wheel_view.set_image(rim_img_path)
@@ -1050,13 +1076,13 @@ class FanatecControlWindow(Adw.ApplicationWindow):
         self.monitor.start(info.event_path)
 
         self._load_tuning_into_ui()
-        self._last_rim_sig = f"{info.usb_id}:{info.rim_id}:{info.rim_name}:{info.event_path}"
+        self._last_rim_sig = f"{info.mode}:{info.usb_id}:{info.rim_id}:{info.rim_name}:{info.event_path}"
         if show_toast:
-            self._toast(f"Detected: {info.rim_name}")
+            self._toast(f"Detected: {info.rim_name}" if info.hid_path else f"Mode: {info.mode}")
 
     def _poll_hotswap(self) -> bool:
         info = self.hw.refresh()
-        sig = f"{info.usb_id}:{info.rim_id}:{info.rim_name}:{info.event_path}"
+        sig = f"{info.mode}:{info.usb_id}:{info.rim_id}:{info.rim_name}:{info.event_path}"
         if sig != self._last_rim_sig:
             self._rescan_hardware(show_toast=True)
         return True

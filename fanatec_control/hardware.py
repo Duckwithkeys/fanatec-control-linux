@@ -61,11 +61,50 @@ def match_rim_asset(rim_name: str, rim_id: str) -> str:
         return ""
     if "formula" in name_l or rim_id == "10":
         return "wheel_formula_v2.png"
-    if "flat" in name_l or "universal hub" in name_l or "podium hub" in name_l:
+    if "flat" in name_l or "universal hub" in name_l or "podium hub" in name_l or rim_id == "21":
         return "wheel_flat2_v2.png"
     if "p1" in name_l or "csl" in name_l:
         return "wheel_csl_p1_v2.png"
     return ""
+
+
+def _detect_raw_fanatec_usb() -> tuple[str, str, str]:
+    """Scan /sys/bus/usb/devices for any Fanatec (0eb7) device, even in Xbox/PS mode.
+    Returns (usb_id, mode, product_name) where mode is XBOX, PS, COMP, PC, or ''.
+    """
+    usb_root = Path("/sys/bus/usb/devices")
+    if not usb_root.exists():
+        return "", "", ""
+    for dev in sorted(usb_root.iterdir()):
+        vid_f = dev / "idVendor"
+        pid_f = dev / "idProduct"
+        if not vid_f.exists() or not pid_f.exists():
+            continue
+        vid = _read_text(vid_f).lower()
+        if vid != "0eb7":
+            continue
+        pid = _read_text(pid_f).lower()
+        usb_id = f"{vid}:{pid}"
+        product = _read_text(dev / "product", "Fanatec Wheelbase")
+        prod_l = product.lower()
+
+        # Check USB interface classes for Xbox GIP (vendor-specific class 0xff, subclass 0x47)
+        is_xbox_if = False
+        for iface in dev.glob(f"{dev.name}:*"):
+            icls = _read_text(iface / "bInterfaceClass").lower()
+            isub = _read_text(iface / "bInterfaceSubClass").lower()
+            if icls == "ff" and isub in ("47", "5d"):
+                is_xbox_if = True
+                break
+
+        if is_xbox_if or "xbox" in prod_l or pid in ("0024", "000e", "0e04", "0198"):
+            return usb_id, "XBOX", product
+        if "playstation" in prod_l or "ps4" in prod_l or "ps5" in prod_l or pid in ("0021", "0025", "0005"):
+            return usb_id, "PS", product
+        if pid == "0004":
+            return usb_id, "COMP", product
+        return usb_id, "NON_PC", product
+    return "", "", ""
 
 
 @dataclass
@@ -86,6 +125,7 @@ class FanatecDeviceInfo:
     leds_writable: bool = True
     has_tuning: bool = False
     is_compat_mode: bool = False
+    mode: str = "OFFLINE"  # PC, COMP, XBOX, PS, NON_PC, OFFLINE
     led_paths: List[Path] = field(default_factory=list)
 
 
@@ -117,6 +157,14 @@ class FanatecHardware:
             primary = hid_candidates[0]
 
         if primary is None:
+            # Check raw USB bus so we can detect Xbox Mode, PlayStation Mode, etc.
+            raw_id, raw_mode, raw_prod = _detect_raw_fanatec_usb()
+            if raw_id:
+                info.usb_id = raw_id
+                info.mode = raw_mode
+                info.base_name = raw_prod or f"Fanatec Wheelbase ({raw_id})"
+            else:
+                info.mode = "OFFLINE"
             self.info = info
             return info
 
@@ -128,6 +176,7 @@ class FanatecHardware:
             info.usb_id = f"{vid}:{pid}"
             info.base_name = WHEELBASE_NAMES.get(info.usb_id, f"Fanatec Wheelbase ({info.usb_id})")
             info.is_compat_mode = (info.usb_id == "0eb7:0004")
+            info.mode = "COMP" if info.is_compat_mode else "PC"
 
         info.fw_base = _read_text(primary / "fw_version", "—")
         info.fw_rim = _read_text(primary / "fw_version_rim", "—")
