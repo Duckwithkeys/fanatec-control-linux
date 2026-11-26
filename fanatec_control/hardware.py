@@ -42,7 +42,7 @@ TUNING_SPECS = [
 
 UDEV_RULE_CONTENT = """# Fanatec Control Linux - allow non-root users to read/write Fanatec tuning menu & LEDs
 SUBSYSTEM=="ftec_tuning", ACTION=="add|change", RUN+="/bin/sh -c 'chmod 666 /sys%p/advanced_mode /sys%p/CENTER /sys%p/RESET /sys%p/SLOT /sys%p/SEN /sys%p/FF /sys%p/SHO /sys%p/BLI /sys%p/DRI /sys%p/FOR /sys%p/SPR /sys%p/DPR /sys%p/NDP /sys%p/NFR /sys%p/brF /sys%p/FEI /sys%p/INT /sys%p/NIN /sys%p/FUL /sys%p/FFS /sys%p/ACP 2>/dev/null || true'"
-SUBSYSTEM=="leds", DRIVERS=="fanatec", ACTION=="add|change", RUN+="/bin/sh -c 'chmod 666 /sys%p/brightness /sys%p/multi_intensity 2>/dev/null || true'"
+SUBSYSTEM=="leds", KERNEL=="0003:0EB7:*", ACTION=="add|change", RUN+="/bin/sh -c 'chmod 666 /sys%p/brightness /sys%p/multi_intensity 2>/dev/null || true'"
 SUBSYSTEM=="hid", DRIVER=="fanatec", ACTION=="add|change", RUN+="/bin/sh -c 'chmod 666 /sys%p/range /sys%p/display /sys%p/load /sys%p/rumble 2>/dev/null || true'"
 """
 
@@ -81,6 +81,7 @@ class FanatecDeviceInfo:
     fw_rim: str = "—"
     range_deg: int = 900
     tuning_writable: bool = False
+    leds_writable: bool = True
     has_tuning: bool = False
     is_compat_mode: bool = False
     led_paths: List[Path] = field(default_factory=list)
@@ -140,6 +141,8 @@ class FanatecHardware:
                 p for p in wdir.iterdir()
                 if p.is_dir() and ":RGB:" in p.name
             )
+            if info.led_paths:
+                info.leds_writable = os.access(info.led_paths[0] / "brightness", os.W_OK)
         else:
             info.rim_name = "No Steering Wheel Attached"
 
@@ -236,7 +239,7 @@ class FanatecHardware:
         """Trigger write-only sysfs actions like CENTER or RESET."""
         return self.write_tuning(action, 1)
 
-    def set_led_rgb(self, led_path: Path, r: int, g: int, b: int, brightness: int = 1) -> bool:
+    def set_led_rgb(self, led_path: Path, r: int, g: int, b: int, brightness: int = 255) -> bool:
         try:
             mi = led_path / "multi_intensity"
             br = led_path / "brightness"
@@ -249,7 +252,7 @@ class FanatecHardware:
             return False
 
     def run_led_sweep(self) -> tuple[bool, str]:
-        """Briefly sweep the steering wheel's RPM and Flag RGB LEDs."""
+        """Sweep the steering wheel's RPM and Flag RGB LEDs at full brightness."""
         if not self.info.led_paths:
             return False, "No RGB LEDs detected on current wheel"
         rpm_leds = [p for p in self.info.led_paths if "RPM" in p.name]
@@ -263,21 +266,21 @@ class FanatecHardware:
         ok_any = False
         for i, p in enumerate(rpm_leds):
             r, g, b = colors[i % len(colors)]
-            if self.set_led_rgb(p, r, g, b, 1):
+            if self.set_led_rgb(p, r, g, b, 255):
+                ok_any = True
+            time.sleep(0.06)
+        for p in flag_leds:
+            if self.set_led_rgb(p, 0, 140, 255, 255):
                 ok_any = True
             time.sleep(0.05)
-        for p in flag_leds:
-            if self.set_led_rgb(p, 0, 120, 255, 1):
-                ok_any = True
-            time.sleep(0.04)
 
         if not ok_any:
-            return False, "Permission denied on LED sysfs — click 'Enable Tuning Permissions'"
+            return False, "Permission denied on LEDs — click 'Enable Permissions' at the top"
 
-        time.sleep(0.5)
+        time.sleep(0.75)
         for p in self.info.led_paths:
             self.set_led_rgb(p, 0, 0, 0, 0)
-        return True, "LED sweep completed"
+        return True, "RPM & Flag LED test completed"
 
     @staticmethod
     def install_udev_rules() -> tuple[bool, str]:
@@ -292,7 +295,8 @@ class FanatecHardware:
             f"udevadm control --reload-rules\n"
             f"udevadm trigger --subsystem-match=ftec_tuning --subsystem-match=leds --subsystem-match=hid\n"
             f"for d in /sys/class/ftec_tuning/*; do [ -d \"$d\" ] && find \"$d/\" -maxdepth 1 -type f -exec chmod 666 {{}} + 2>/dev/null || true; done\n"
-            f"for d in /sys/class/ftec_wheel/*; do [ -d \"$d\" ] && find \"$d/\" -maxdepth 2 -type f \\( -name brightness -o -name multi_intensity \\) -exec chmod 666 {{}} + 2>/dev/null || true; done\n"
+            f"for d in /sys/class/leds/0003:0EB7:*; do [ -d \"$d\" ] && chmod 666 \"$d/brightness\" \"$d/multi_intensity\" 2>/dev/null || true; done\n"
+            f"for d in /sys/bus/hid/drivers/fanatec/0003:*/ftec_wheel/*/0003:0EB7:*; do [ -d \"$d\" ] && chmod 666 \"$d/brightness\" \"$d/multi_intensity\" 2>/dev/null || true; done\n"
         )
         try:
             res = subprocess.run(

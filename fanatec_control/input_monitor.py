@@ -229,25 +229,25 @@ class InputMonitor:
         except OSError as exc:
             return False, f"FFB test failed: {exc}"
 
-    def test_constant_nudge(self, direction: int, strength_pct: int = 12) -> tuple[bool, str]:
-        """Gentle, strictly capped constant-force nudge. direction: -1 left, +1 right."""
-        safe_pct = max(3, min(25, strength_pct))
-        level = int(32767 * (safe_pct / 100.0)) * (1 if direction >= 0 else -1)
+    def test_constant_nudge(self, direction: int, strength_pct: int = 25) -> tuple[bool, str]:
+        """Constant-force test (1% to 100%). direction: -1 left, +1 right."""
+        pct = max(1, min(100, strength_pct))
+        level = int(32767 * (pct / 100.0)) * (1 if direction >= 0 else -1)
         const = ff.Constant(level=level)
         effect = ff.Effect(
             ecodes.FF_CONSTANT,
             -1,
             0x4000,
             ff.Trigger(0, 0),
-            ff.Replay(280, 0),
+            ff.Replay(320, 0),
             ff.EffectType(ff_constant_effect=const),
         )
-        return self._play_effect(effect, 0.30)
+        return self._play_effect(effect, 0.35)
 
-    def test_sine_rumble(self, strength_pct: int = 12) -> tuple[bool, str]:
-        """Gentle sine vibration test (strictly capped at 25%)."""
-        safe_pct = max(3, min(25, strength_pct))
-        mag = int(32767 * (safe_pct / 100.0))
+    def test_sine_rumble(self, strength_pct: int = 25) -> tuple[bool, str]:
+        """Sine vibration test (1% to 100%)."""
+        pct = max(1, min(100, strength_pct))
+        mag = int(32767 * (pct / 100.0))
         periodic = ff.Periodic(
             waveform=ecodes.FF_SINE,
             period=85,
@@ -261,7 +261,7 @@ class InputMonitor:
             -1,
             0x4000,
             ff.Trigger(0, 0),
-            ff.Replay(450, 0),
+            ff.Replay(500, 0),
             ff.EffectType(ff_periodic_effect=periodic),
         )
-        return self._play_effect(effect, 0.50)
+        return self._play_effect(effect, 0.55)
