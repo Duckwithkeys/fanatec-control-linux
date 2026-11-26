@@ -316,15 +316,15 @@ class FanatecHardware:
         except OSError:
             return False
 
-    def set_display(self, value: int) -> bool:
-        """Write to the 3-digit 7-segment / OLED display sysfs file (-1 clears)."""
+    def set_display(self, value: Optional[int]) -> bool:
+        """Write to the 3-digit 7-segment / OLED display sysfs file (None clears/blanks it)."""
         if not self.info.hid_path:
             return False
         disp = self.info.hid_path / "display"
         if not disp.exists():
             return False
         try:
-            disp.write_text(str(value), encoding="utf-8")
+            disp.write_text("\n" if value is None else str(value), encoding="utf-8")
             return True
         except OSError:
             return False
@@ -374,7 +374,7 @@ class FanatecHardware:
         for p in self.info.led_paths:
             self.set_led_rgb(p, 0, 0, 0, False)
         if has_display:
-            self.set_display(-1)
+            self.set_display(None)
         return True, "LED & display test completed"
 
     @staticmethod
