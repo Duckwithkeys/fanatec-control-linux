@@ -1,0 +1,299 @@
+"""Fanatec hardware discovery, sysfs tuning, hot-swap rim detection, and LED control."""
+
+from __future__ import annotations
+
+import glob
+import os
+import subprocess
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Dict, List, Optional
+
+WHEELBASE_NAMES = {
+    "0eb7:0001": "ClubSport Wheel Base V2",
+    "0eb7:0004": "ClubSport Wheel Base V2.5 (or Compatibility Mode)",
+    "0eb7:0005": "CSL Elite Wheel Base (PS4)",
+    "0eb7:0006": "Podium Wheel Base DD1",
+    "0eb7:0007": "Podium Wheel Base DD2",
+    "0eb7:0011": "CSL Elite Wheel Base V1.1",
+    "0eb7:0020": "ClubSport DD / CSL DD (PC Mode)",
+    "0eb7:0197": "ClubSport DD / DD+ (PC Mode)",
+    "0eb7:0e03": "CSL Elite Wheel Base",
+}
+
+# Tuning parameter metadata: (key, label, description, min, max, step, unit)
+TUNING_SPECS = [
+    ("SEN", "Steering Range (SEN)", "Maximum wheel rotation angle in degrees (2530 = AUTO)", 90, 2530, 10, "°"),
+    ("FF", "Force Feedback Strength (FF)", "Overall motor torque ceiling", 0, 100, 1, "%"),
+    ("NDP", "Natural Damper (NDP)", "Adds mechanical damping to reduce oscillation", 0, 100, 1, "%"),
+    ("NFR", "Natural Friction (NFR)", "Simulates steering rack mechanical friction", 0, 100, 1, "%"),
+    ("NIN", "Natural Inertia (NIN)", "Adds virtual weight/inertia to the wheel", 0, 100, 1, "%"),
+    ("INT", "FFB Interpolation Filter (INT)", "Smooths raw FFB steps (0 = Off, higher = smoother)", 0, 20, 1, ""),
+    ("FEI", "Force Effect Intensity (FEI)", "Sharpness of abrupt impacts like curbs and bumps", 0, 100, 10, "%"),
+    ("FOR", "Force Effect Strength (FOR)", "Scales game constant force effects", 0, 120, 10, "%"),
+    ("SPR", "Spring Effect Strength (SPR)", "Scales game spring/centering effects", 0, 120, 10, "%"),
+    ("DPR", "Damper Effect Strength (DPR)", "Scales game damper effects", 0, 120, 10, "%"),
+    ("FUL", "FullForce Intensity (FUL)", "High-frequency tactile vibration on ClubSport DD", 0, 100, 1, "%"),
+    ("brF", "Brake Force (brF)", "Load-cell / brake sensitivity threshold", 0, 100, 1, "%"),
+    ("BLI", "Brake Level Indicator (BLI)", "Brake % to trigger wheel rumble/LED (101 = Off)", 0, 101, 1, "%"),
+    ("SHO", "Shock / Vibration (SHO)", "Rumble motor strength in rim/pedals", 0, 100, 10, "%"),
+]
+
+UDEV_RULE_CONTENT = """# Fanatec Control Linux - allow non-root users to read/write Fanatec tuning menu & LEDs
+SUBSYSTEM=="ftec_tuning", ACTION=="add|change", RUN+="/bin/sh -c 'chmod 666 /sys%p/advanced_mode /sys%p/CENTER /sys%p/RESET /sys%p/SLOT /sys%p/SEN /sys%p/FF /sys%p/SHO /sys%p/BLI /sys%p/DRI /sys%p/FOR /sys%p/SPR /sys%p/DPR /sys%p/NDP /sys%p/NFR /sys%p/brF /sys%p/FEI /sys%p/INT /sys%p/NIN /sys%p/FUL /sys%p/FFS /sys%p/ACP 2>/dev/null || true'"
+SUBSYSTEM=="leds", DRIVERS=="fanatec", ACTION=="add|change", RUN+="/bin/sh -c 'chmod 666 /sys%p/brightness /sys%p/multi_intensity 2>/dev/null || true'"
+SUBSYSTEM=="hid", DRIVER=="fanatec", ACTION=="add|change", RUN+="/bin/sh -c 'chmod 666 /sys%p/range /sys%p/display /sys%p/load /sys%p/rumble 2>/dev/null || true'"
+"""
+
+
+def _read_text(path: Path, default: str = "") -> str:
+    try:
+        return path.read_text(encoding="utf-8", errors="ignore").strip()
+    except OSError:
+        return default
+
+
+def match_rim_asset(rim_name: str, rim_id: str) -> str:
+    """Return the PNG filename best matching the attached Fanatec steering wheel."""
+    name_l = rim_name.lower()
+    if "formula" in name_l or rim_id == "10":
+        return "wheel_formula_v2.png"
+    if "flat" in name_l or "universal hub" in name_l or "podium hub" in name_l:
+        return "wheel_flat2_v2.png"
+    if "p1" in name_l or "csl" in name_l or "bmw" in name_l or "gt" in name_l:
+        return "wheel_csl_p1_v2.png"
+    return "wheel_csl_p1_v2.png"
+
+
+@dataclass
+class FanatecDeviceInfo:
+    hid_path: Optional[Path] = None
+    tuning_path: Optional[Path] = None
+    wheel_path: Optional[Path] = None
+    event_path: Optional[str] = None
+    usb_id: str = ""
+    base_name: str = "No Fanatec Wheelbase Detected"
+    rim_name: str = "No Steering Wheel Attached"
+    rim_id: str = ""
+    rim_asset: str = "wheel_formula_v2.png"
+    fw_base: str = "—"
+    fw_rim: str = "—"
+    range_deg: int = 900
+    tuning_writable: bool = False
+    has_tuning: bool = False
+    is_compat_mode: bool = False
+    led_paths: List[Path] = field(default_factory=list)
+
+
+class FanatecHardware:
+    """Interfaces with Linux hid-fanatecff sysfs nodes."""
+
+    def __init__(self) -> None:
+        self.info = FanatecDeviceInfo()
+        self.refresh()
+
+    def refresh(self) -> FanatecDeviceInfo:
+        info = FanatecDeviceInfo()
+        driver_dir = Path("/sys/bus/hid/drivers/fanatec")
+        if not driver_dir.exists():
+            self.info = info
+            return info
+
+        # Find the primary HID interface (the one with 'input' or 'range')
+        hid_candidates = sorted(
+            p for p in driver_dir.iterdir()
+            if p.name.startswith("0003:0EB7:") and p.is_dir()
+        )
+        primary: Optional[Path] = None
+        for cand in hid_candidates:
+            if (cand / "input").exists() or (cand / "range").exists():
+                primary = cand
+                break
+        if primary is None and hid_candidates:
+            primary = hid_candidates[0]
+
+        if primary is None:
+            self.info = info
+            return info
+
+        info.hid_path = primary
+        parts = primary.name.split(":")
+        if len(parts) >= 3:
+            vid = parts[1].lower()
+            pid = parts[2].split(".")[0].lower()
+            info.usb_id = f"{vid}:{pid}"
+            info.base_name = WHEELBASE_NAMES.get(info.usb_id, f"Fanatec Wheelbase ({info.usb_id})")
+            info.is_compat_mode = (info.usb_id == "0eb7:0004")
+
+        info.fw_base = _read_text(primary / "fw_version", "—")
+        info.fw_rim = _read_text(primary / "fw_version_rim", "—")
+        info.rim_id = _read_text(primary / "rim_id", "")
+
+        # Attached wheel name & RGB LEDs
+        wheel_dirs = list((primary / "ftec_wheel").glob("*")) if (primary / "ftec_wheel").exists() else []
+        if wheel_dirs:
+            wdir = wheel_dirs[0]
+            info.wheel_path = wdir
+            info.rim_name = _read_text(wdir / "name", "Unknown Fanatec Rim")
+            info.led_paths = sorted(
+                p for p in wdir.iterdir()
+                if p.is_dir() and ":RGB:" in p.name
+            )
+        else:
+            info.rim_name = "No Steering Wheel Attached"
+
+        info.rim_asset = match_rim_asset(info.rim_name, info.rim_id)
+
+        # Event input device
+        ev_matches = sorted(glob.glob(str(primary / "input" / "input*" / "event*")))
+        if ev_matches:
+            info.event_path = f"/dev/input/{Path(ev_matches[0]).name}"
+
+        # Tuning menu sysfs
+        tuning_class = Path("/sys/class/ftec_tuning")
+        if tuning_class.exists():
+            t_entries = [p for p in tuning_class.iterdir() if p.is_dir()]
+            if t_entries:
+                info.tuning_path = t_entries[0]
+                info.has_tuning = True
+                sen_path = info.tuning_path / "SEN"
+                info.tuning_writable = os.access(sen_path, os.W_OK) if sen_path.exists() else False
+
+        # Current range
+        sen_val = self.read_tuning("SEN", info.tuning_path)
+        if sen_val is not None and sen_val > 0:
+            info.range_deg = 1080 if sen_val >= 2520 else sen_val
+        else:
+            r_str = _read_text(primary / "range", "900")
+            try:
+                info.range_deg = int(r_str)
+            except ValueError:
+                info.range_deg = 900
+
+        self.info = info
+        return info
+
+    def read_tuning(self, key: str, tuning_path: Optional[Path] = None) -> Optional[int]:
+        tpath = tuning_path or self.info.tuning_path
+        if not tpath:
+            return None
+        f = tpath / key
+        if not f.exists():
+            return None
+        txt = _read_text(f, "")
+        try:
+            return int(txt)
+        except ValueError:
+            return None
+
+    def read_all_tuning(self) -> Dict[str, int]:
+        out: Dict[str, int] = {}
+        if not self.info.tuning_path:
+            return out
+        keys = [s[0] for s in TUNING_SPECS] + ["SLOT", "FFS", "ACP", "advanced_mode"]
+        for k in keys:
+            v = self.read_tuning(k)
+            if v is not None:
+                out[k] = v
+        return out
+
+    def write_tuning(self, key: str, value: int) -> tuple[bool, str]:
+        if not self.info.tuning_path:
+            # Fallback for SEN -> hid range
+            if key == "SEN" and self.info.hid_path and (self.info.hid_path / "range").exists():
+                try:
+                    (self.info.hid_path / "range").write_text(str(value), encoding="utf-8")
+                    self.info.range_deg = value
+                    return True, "OK"
+                except OSError as exc:
+                    return False, str(exc)
+            return False, "Tuning menu not available (switch wheelbase to Red PC Mode)"
+
+        target = self.info.tuning_path / key
+        if not target.exists():
+            return False, f"Parameter {key} not supported on this wheelbase"
+        try:
+            target.write_text(str(value), encoding="utf-8")
+            if key == "SEN":
+                self.info.range_deg = 1080 if value >= 2520 else value
+            return True, "OK"
+        except PermissionError:
+            return False, "Permission denied — click 'Enable Tuning Permissions' above"
+        except OSError as exc:
+            return False, str(exc)
+
+    def trigger_action(self, action: str) -> tuple[bool, str]:
+        """Trigger write-only sysfs actions like CENTER or RESET."""
+        return self.write_tuning(action, 1)
+
+    def set_led_rgb(self, led_path: Path, r: int, g: int, b: int, brightness: int = 1) -> bool:
+        try:
+            mi = led_path / "multi_intensity"
+            br = led_path / "brightness"
+            if mi.exists():
+                mi.write_text(f"{r} {g} {b}", encoding="utf-8")
+            if br.exists():
+                br.write_text(str(brightness), encoding="utf-8")
+            return True
+        except OSError:
+            return False
+
+    def run_led_sweep(self) -> tuple[bool, str]:
+        """Briefly sweep the steering wheel's RPM and Flag RGB LEDs."""
+        if not self.info.led_paths:
+            return False, "No RGB LEDs detected on current wheel"
+        rpm_leds = [p for p in self.info.led_paths if "RPM" in p.name]
+        flag_leds = [p for p in self.info.led_paths if "FLAG" in p.name]
+
+        colors = [
+            (0, 255, 0), (0, 255, 0), (0, 255, 0),
+            (255, 180, 0), (255, 180, 0), (255, 180, 0),
+            (255, 0, 30), (255, 0, 30), (255, 0, 30),
+        ]
+        ok_any = False
+        for i, p in enumerate(rpm_leds):
+            r, g, b = colors[i % len(colors)]
+            if self.set_led_rgb(p, r, g, b, 1):
+                ok_any = True
+            time.sleep(0.05)
+        for p in flag_leds:
+            if self.set_led_rgb(p, 0, 120, 255, 1):
+                ok_any = True
+            time.sleep(0.04)
+
+        if not ok_any:
+            return False, "Permission denied on LED sysfs — click 'Enable Tuning Permissions'"
+
+        time.sleep(0.5)
+        for p in self.info.led_paths:
+            self.set_led_rgb(p, 0, 0, 0, 0)
+        return True, "LED sweep completed"
+
+    @staticmethod
+    def install_udev_rules() -> tuple[bool, str]:
+        """Install udev rules via pkexec so tuning menu & LEDs are writable without root."""
+        rule_path = "/etc/udev/rules.d/99-fanatec-tuning-perms.rules"
+        cmd = (
+            f"cat << 'EOF' > {rule_path}\n"
+            f"{UDEV_RULE_CONTENT}"
+            f"EOF\n"
+            f"udevadm control --reload-rules\n"
+            f"udevadm trigger --subsystem-match=ftec_tuning --subsystem-match=leds --subsystem-match=hid\n"
+            f"chmod 666 /sys/class/ftec_tuning/*/* 2>/dev/null || true\n"
+            f"chmod 666 /sys/bus/hid/drivers/fanatec/*/ftec_wheel/*/*/brightness /sys/bus/hid/drivers/fanatec/*/ftec_wheel/*/*/multi_intensity 2>/dev/null || true\n"
+        )
+        try:
+            res = subprocess.run(
+                ["pkexec", "sh", "-c", cmd],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            if res.returncode == 0:
+                return True, "Permissions enabled! Tuning sliders & LEDs are now live."
+            return False, res.stderr.strip() or "Authorization cancelled"
+        except FileNotFoundError:
+            return False, "pkexec not found — run install.sh with sudo"
+        except Exception as exc:
+            return False, str(exc)
