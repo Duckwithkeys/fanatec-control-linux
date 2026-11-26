@@ -182,20 +182,29 @@ class FanatecHardware:
         info.fw_rim = _read_text(primary / "fw_version_rim", "—")
         info.rim_id = _read_text(primary / "rim_id", "")
 
-        # Attached wheel name & RGB LEDs
+        # Attached wheel name & LEDs (both RGB and single-color / RPM light bars)
         wheel_dirs = list((primary / "ftec_wheel").glob("*")) if (primary / "ftec_wheel").exists() else []
+        led_set: dict[str, Path] = {}
         if wheel_dirs:
             wdir = wheel_dirs[0]
             info.wheel_path = wdir
             info.rim_name = _read_text(wdir / "name", "Unknown Fanatec Rim")
-            info.led_paths = sorted(
-                p for p in wdir.iterdir()
-                if p.is_dir() and ":RGB:" in p.name
-            )
-            if info.led_paths:
-                info.leds_writable = os.access(info.led_paths[0] / "brightness", os.W_OK)
+            for p in sorted(wdir.iterdir()):
+                if p.is_dir() and (p / "brightness").exists():
+                    led_set[p.name] = p
         else:
             info.rim_name = "No Steering Wheel Attached"
+
+        # Also pick up any Fanatec LEDs registered directly under /sys/class/leds/0003:0EB7:*
+        leds_class = Path("/sys/class/leds")
+        if leds_class.exists():
+            for p in sorted(leds_class.glob("0003:0EB7:*")):
+                if p.is_dir() and (p / "brightness").exists() and p.name not in led_set:
+                    led_set[p.name] = p
+
+        info.led_paths = list(led_set.values())
+        if info.led_paths:
+            info.leds_writable = all(os.access(p / "brightness", os.W_OK) for p in info.led_paths)
 
         info.rim_asset = match_rim_asset(info.rim_name, info.rim_id)
 
@@ -290,24 +299,44 @@ class FanatecHardware:
         """Trigger write-only sysfs actions like CENTER or RESET."""
         return self.write_tuning(action, 1)
 
-    def set_led_rgb(self, led_path: Path, r: int, g: int, b: int, brightness: int = 255) -> bool:
+    def set_led_rgb(self, led_path: Path, r: int, g: int, b: int, on: bool = True) -> bool:
         try:
             mi = led_path / "multi_intensity"
             br = led_path / "brightness"
+            max_br_txt = _read_text(led_path / "max_brightness", "255")
+            try:
+                max_br = int(max_br_txt)
+            except ValueError:
+                max_br = 255
             if mi.exists():
-                mi.write_text(f"{r} {g} {b}", encoding="utf-8")
+                mi.write_text(f"{r} {g} {b}" if on else "0 0 0", encoding="utf-8")
             if br.exists():
-                br.write_text(str(brightness), encoding="utf-8")
+                br.write_text(str(max_br if on else 0), encoding="utf-8")
+            return True
+        except OSError:
+            return False
+
+    def set_display(self, value: int) -> bool:
+        """Write to the 3-digit 7-segment / OLED display sysfs file (-1 clears)."""
+        if not self.info.hid_path:
+            return False
+        disp = self.info.hid_path / "display"
+        if not disp.exists():
+            return False
+        try:
+            disp.write_text(str(value), encoding="utf-8")
             return True
         except OSError:
             return False
 
     def run_led_sweep(self) -> tuple[bool, str]:
-        """Sweep the steering wheel's RPM and Flag RGB LEDs at full brightness."""
-        if not self.info.led_paths:
-            return False, "No RGB LEDs detected on current wheel"
-        rpm_leds = [p for p in self.info.led_paths if "RPM" in p.name]
-        flag_leds = [p for p in self.info.led_paths if "FLAG" in p.name]
+        """Sweep all RPM/Flag/Light-Bar LEDs (RGB & mono) and test the 7-segment display."""
+        has_display = bool(self.info.hid_path and (self.info.hid_path / "display").exists())
+        if not self.info.led_paths and not has_display:
+            return False, "No LEDs or 7-segment display detected on current wheel"
+
+        rpm_leds = [p for p in self.info.led_paths if "FLAG" not in p.name.upper()]
+        flag_leds = [p for p in self.info.led_paths if "FLAG" in p.name.upper()]
 
         colors = [
             (0, 255, 0), (0, 255, 0), (0, 255, 0),
@@ -315,13 +344,26 @@ class FanatecHardware:
             (255, 0, 30), (255, 0, 30), (255, 0, 30),
         ]
         ok_any = False
+
+        # Test 7-segment display: light up 111 -> 888 (all segments)
+        if has_display:
+            if self.set_display(111):
+                ok_any = True
+
         for i, p in enumerate(rpm_leds):
             r, g, b = colors[i % len(colors)]
-            if self.set_led_rgb(p, r, g, b, 255):
+            if self.set_led_rgb(p, r, g, b, True):
                 ok_any = True
+            if has_display and i in (2, 5):
+                self.set_display(333 if i == 2 else 888)
             time.sleep(0.06)
+
+        if has_display:
+            if self.set_display(888):
+                ok_any = True
+
         for p in flag_leds:
-            if self.set_led_rgb(p, 0, 140, 255, 255):
+            if self.set_led_rgb(p, 0, 140, 255, True):
                 ok_any = True
             time.sleep(0.05)
 
@@ -330,8 +372,10 @@ class FanatecHardware:
 
         time.sleep(0.75)
         for p in self.info.led_paths:
-            self.set_led_rgb(p, 0, 0, 0, 0)
-        return True, "RPM & Flag LED test completed"
+            self.set_led_rgb(p, 0, 0, 0, False)
+        if has_display:
+            self.set_display(-1)
+        return True, "LED & display test completed"
 
     @staticmethod
     def install_udev_rules() -> tuple[bool, str]:
