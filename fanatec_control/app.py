@@ -16,6 +16,7 @@ from gi.repository import Adw, Gdk, GdkPixbuf, GLib, Gtk
 from .hardware import TUNING_SPECS, FanatecHardware
 from .input_monitor import InputMonitor
 from .profiles import ProfileManager
+from .telemetry import BeamNGTelemetry
 from .widgets import JoystickView, PedalBarView, SteeringWheelView
 
 ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
@@ -191,6 +192,7 @@ class FanatecControlWindow(Adw.ApplicationWindow):
         self.hw = FanatecHardware()
         self.monitor = InputMonitor()
         self.profiles = ProfileManager()
+        self.telemetry = BeamNGTelemetry(self.hw, port=4444)
 
         self._last_rim_sig = ""
         self._last_event_path = ""
@@ -271,6 +273,7 @@ class FanatecControlWindow(Adw.ApplicationWindow):
         self._toast_overlay.add_toast(Adw.Toast(title=msg, timeout=3))
 
     def _on_close(self, *_args) -> bool:
+        self.telemetry.stop()
         self.monitor.stop()
         return False
 
@@ -542,6 +545,36 @@ class FanatecControlWindow(Adw.ApplicationWindow):
         quick.append(act_row)
 
         outer.append(quick)
+
+        # BeamNG.drive Live Telemetry Card (OutGauge UDP 4444 -> RPM LEDs & Display)
+        tel_card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
+        tel_card.add_css_class("panel-card")
+        t_left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+        t_left.set_hexpand(True)
+        tl_hdr = Gtk.Label(label="BEAMNG.DRIVE LIVE TELEMETRY (RPM LEDs & DISPLAY)", xalign=0)
+        tl_hdr.add_css_class("section-label")
+        self._tel_status_lbl = Gtk.Label(label="Waiting for BeamNG OutGauge (UDP 4444)...", xalign=0)
+        self._tel_status_lbl.add_css_class("dim-label")
+        t_left.append(tl_hdr)
+        t_left.append(self._tel_status_lbl)
+        tel_card.append(t_left)
+
+        disp_lbl = Gtk.Label(label="Display:")
+        disp_lbl.add_css_class("dim-label")
+        tel_card.append(disp_lbl)
+
+        self._tel_disp_dd = Gtk.DropDown.new_from_strings(["Speed (MPH)", "Speed (KM/H)", "Gear", "Off"])
+        self._tel_disp_dd.set_valign(Gtk.Align.CENTER)
+        self._tel_disp_dd.connect("notify::selected", self._on_tel_display_changed)
+        tel_card.append(self._tel_disp_dd)
+
+        self._tel_switch = Gtk.Switch()
+        self._tel_switch.set_valign(Gtk.Align.CENTER)
+        self._tel_switch.connect("state-set", self._on_tel_toggled)
+        self._tel_switch.set_active(True)
+        tel_card.append(self._tel_switch)
+        outer.append(tel_card)
+
         return scroll
 
     # ------------------------------------------------------------------
@@ -987,6 +1020,25 @@ class FanatecControlWindow(Adw.ApplicationWindow):
         btn.set_label("2-Pedal" if two else "3-Pedal")
         self._pedal_view.set_two_pedal(two)
 
+    def _on_tel_toggled(self, _sw: Gtk.Switch, state: bool) -> bool:
+        if state:
+            ok, msg = self.telemetry.start()
+            if not ok:
+                self._toast(msg)
+                self._tel_status_lbl.set_label(msg)
+                return True
+            self._tel_status_lbl.set_label("Listening for BeamNG OutGauge on UDP 4444...")
+        else:
+            self.telemetry.stop()
+            self._tel_status_lbl.set_label("Telemetry paused")
+        return False
+
+    def _on_tel_display_changed(self, dd: Gtk.DropDown, _param) -> None:
+        modes = ["mph", "kmh", "gear", "off"]
+        idx = dd.get_selected()
+        if 0 <= idx < len(modes):
+            self.telemetry.display_mode = modes[idx]
+
     def _on_enable_permissions(self, *_args) -> None:
         def _worker() -> None:
             ok, msg = FanatecHardware.install_udev_rules()
@@ -1128,6 +1180,18 @@ class FanatecControlWindow(Adw.ApplicationWindow):
 
         if st.recent_events:
             self._recent_lbl.set_label("Recent: " + "  |  ".join(list(st.recent_events)[:5]))
+
+        # Update live BeamNG telemetry status readout
+        tst = self.telemetry.snapshot()
+        if tst.active and tst.receiving:
+            mph = int(round(tst.speed_ms * 2.23694))
+            kmh = int(round(tst.speed_ms * 3.6))
+            gear_s = "R" if tst.gear == 0 else ("N" if tst.gear == 1 else str(tst.gear - 1))
+            self._tel_status_lbl.set_label(
+                f"LIVE  •  {int(tst.rpm):,} RPM  •  {mph} MPH ({kmh} KM/H)  •  Gear {gear_s}"
+            )
+        elif tst.active:
+            self._tel_status_lbl.set_label("Listening for BeamNG OutGauge on UDP 4444...")
         return True
 
 
