@@ -287,8 +287,11 @@ class FanatecHardware:
     @staticmethod
     def install_udev_rules() -> tuple[bool, str]:
         """Install udev rules via pkexec so tuning menu & LEDs are writable without root."""
-        rule_path = "/etc/udev/rules.d/99-fanatec-tuning-perms.rules"
+        # Prefix with 99-z- so it runs AFTER /usr/lib/udev/rules.d/99-fanatec.rules (which sets 660 on LEDs)
+        rule_path = "/etc/udev/rules.d/99-z-fanatec-control.rules"
+        old_rule_path = "/etc/udev/rules.d/99-fanatec-tuning-perms.rules"
         cmd = (
+            f"rm -f {old_rule_path}\n"
             f"cat << 'EOF' > {rule_path}\n"
             f"{UDEV_RULE_CONTENT}"
             f"EOF\n"
@@ -296,6 +299,7 @@ class FanatecHardware:
             f"chmod 755 /sys/class/ftec_tuning/* /sys/class/ftec_wheel/* 2>/dev/null || true\n"
             f"udevadm control --reload-rules\n"
             f"udevadm trigger --subsystem-match=ftec_tuning --subsystem-match=leds --subsystem-match=hid\n"
+            f"udevadm settle --timeout=3 2>/dev/null || true\n"
             f"for d in /sys/class/ftec_tuning/*; do [ -d \"$d\" ] && find \"$d/\" -maxdepth 1 -type f -exec chmod 666 {{}} + 2>/dev/null || true; done\n"
             f"for d in /sys/class/leds/0003:0EB7:*; do [ -d \"$d\" ] && chmod 666 \"$d/brightness\" \"$d/multi_intensity\" 2>/dev/null || true; done\n"
             f"for d in /sys/bus/hid/drivers/fanatec/0003:*/ftec_wheel/*/0003:0EB7:*; do [ -d \"$d\" ] && chmod 666 \"$d/brightness\" \"$d/multi_intensity\" 2>/dev/null || true; done\n"

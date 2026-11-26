@@ -258,7 +258,6 @@ class FanatecControlWindow(Adw.ApplicationWindow):
 
         self._stack.add_named(self._build_overview_page(), "overview")
         self._stack.add_named(self._build_wheel_page(), "wheel")
-        self._stack.add_named(self._build_pedals_page(), "pedals")
         self._stack.add_named(self._build_tuning_page(), "tuning")
         self._stack.add_named(self._build_profiles_page(), "profiles")
         self._stack.add_named(self._build_garage_page(), "garage")
@@ -301,7 +300,6 @@ class FanatecControlWindow(Adw.ApplicationWindow):
         items = [
             ("overview", "go-home-symbolic", "Overview"),
             ("wheel", "input-gaming-symbolic", "Steering Wheel"),
-            ("pedals", "media-playback-start-symbolic", "Pedals"),
             ("tuning", "preferences-system-symbolic", "Tuning Menu"),
             ("profiles", "document-save-symbolic", "Profiles"),
             ("garage", "view-grid-symbolic", "My Garage"),
@@ -404,56 +402,101 @@ class FanatecControlWindow(Adw.ApplicationWindow):
         outer.set_margin_end(20)
         scroll.set_child(outer)
 
-        # 3-Card Connected Hardware Strip (Wheelbase | Attached Wheel | Pedals)
-        hw_strip = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
+        # 3-Card Connected Hardware Strip (compact)
+        hw_strip = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         hw_strip.set_homogeneous(True)
         outer.append(hw_strip)
 
         # Card A: Wheelbase
-        c_base = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        c_base = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         c_base.add_css_class("hw-card")
+        c_base.append(_load_picture("wheelbase_csdd.png", 95, 68))
+        vb_b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        vb_b.set_valign(Gtk.Align.CENTER)
         lb = Gtk.Label(label="WHEEL BASE", xalign=0)
         lb.add_css_class("section-label")
-        c_base.append(lb)
-        c_base.append(_load_picture("wheelbase_csdd.png", 200, 125))
         self._ov_base_name = Gtk.Label(label="ClubSport DD", xalign=0, ellipsize=3)
         self._ov_base_name.add_css_class("heading")
-        self._ov_base_fw = Gtk.Label(label="Firmware: —", xalign=0)
+        self._ov_base_fw = Gtk.Label(label="Firmware: —", xalign=0, ellipsize=3)
         self._ov_base_fw.add_css_class("dim-label")
-        c_base.append(self._ov_base_name)
-        c_base.append(self._ov_base_fw)
+        vb_b.append(lb)
+        vb_b.append(self._ov_base_name)
+        vb_b.append(self._ov_base_fw)
+        c_base.append(vb_b)
         hw_strip.append(c_base)
 
         # Card B: Attached Steering Wheel (updates live on hot-swap!)
-        c_rim = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        c_rim = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         c_rim.add_css_class("panel-card-active")
-        lr = Gtk.Label(label="STEERING WHEEL (HOT-SWAP)", xalign=0)
-        lr.add_css_class("section-label")
-        c_rim.append(lr)
-        self._ov_rim_pic = _load_picture("wheel_formula_v2.png", 200, 125)
+        self._ov_rim_pic = _load_picture("", 95, 68)
         c_rim.append(self._ov_rim_pic)
+        vb_r = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        vb_r.set_valign(Gtk.Align.CENTER)
+        lr = Gtk.Label(label="STEERING WHEEL", xalign=0)
+        lr.add_css_class("section-label")
         self._ov_rim_name = Gtk.Label(label="Detecting wheel...", xalign=0, ellipsize=3)
         self._ov_rim_name.add_css_class("heading")
-        self._ov_rim_fw = Gtk.Label(label="Firmware: —", xalign=0)
+        self._ov_rim_fw = Gtk.Label(label="Firmware: —", xalign=0, ellipsize=3)
         self._ov_rim_fw.add_css_class("dim-label")
-        c_rim.append(self._ov_rim_name)
-        c_rim.append(self._ov_rim_fw)
+        vb_r.append(lr)
+        vb_r.append(self._ov_rim_name)
+        vb_r.append(self._ov_rim_fw)
+        c_rim.append(vb_r)
         hw_strip.append(c_rim)
 
         # Card C: Pedals
-        c_ped = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        c_ped = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         c_ped.add_css_class("hw-card")
+        c_ped.append(_load_picture("pedals_csl.png", 95, 68))
+        vb_p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        vb_p.set_valign(Gtk.Align.CENTER)
         lp = Gtk.Label(label="PEDALS", xalign=0)
         lp.add_css_class("section-label")
-        c_ped.append(lp)
-        c_ped.append(_load_picture("pedals_csl.png", 200, 125))
-        t_ped = Gtk.Label(label="CSL Pedals (2-Pedal)", xalign=0)
+        t_ped = Gtk.Label(label="CSL Pedals", xalign=0)
         t_ped.add_css_class("heading")
-        s_ped = Gtk.Label(label="RJ12 via Wheel Base • 16-bit Linear", xalign=0)
+        s_ped = Gtk.Label(label="RJ12 • 16-bit Linear", xalign=0)
         s_ped.add_css_class("dim-label")
-        c_ped.append(t_ped)
-        c_ped.append(s_ped)
+        vb_p.append(lp)
+        vb_p.append(t_ped)
+        vb_p.append(s_ped)
+        c_ped.append(vb_p)
         hw_strip.append(c_ped)
+
+        # Live Wheel Rotation + Live Linear Pedals right on the Main Screen!
+        live_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
+        outer.append(live_row)
+
+        # Left: Live Rotating Steering Wheel
+        w_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        w_card.add_css_class("panel-card")
+        w_card.set_hexpand(True)
+        wl = Gtk.Label(label="LIVE STEERING ROTATION", xalign=0)
+        wl.add_css_class("section-label")
+        w_card.append(wl)
+        self._wheel_view = SteeringWheelView()
+        w_card.append(self._wheel_view)
+        live_row.append(w_card)
+
+        # Right: Live Linear Pedals
+        p_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        p_card.add_css_class("panel-card")
+        p_card.set_size_request(340, -1)
+        p_hdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        pl = Gtk.Label(label="LINEAR PEDALS (16-BIT)", xalign=0)
+        pl.add_css_class("section-label")
+        pl.set_hexpand(True)
+        p_hdr.append(pl)
+        self._two_pedal_btn = Gtk.ToggleButton(label="2-Pedal")
+        self._two_pedal_btn.set_active(True)
+        self._two_pedal_btn.connect("toggled", self._on_two_pedal_toggled)
+        p_hdr.append(self._two_pedal_btn)
+        p_card.append(p_hdr)
+        self._pedal_view = PedalBarView()
+        p_card.append(self._pedal_view)
+        self._pedal_raw_lbl = Gtk.Label(label="Brake: 0%  •  Gas: 0%", xalign=0.5)
+        self._pedal_raw_lbl.add_css_class("value-readout")
+        p_card.append(self._pedal_raw_lbl)
+        live_row.append(p_card)
 
         # Quick Tuning & Force Feedback Test Card (Right on Main Menu!)
         quick = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
@@ -502,7 +545,7 @@ class FanatecControlWindow(Adw.ApplicationWindow):
         return scroll
 
     # ------------------------------------------------------------------
-    # Page 2: Steering Wheel (Function Test)
+    # Page 2: Steering Wheel (Buttons, Rotary Dials, Joystick & FunkySwitch)
     # ------------------------------------------------------------------
     def _build_wheel_page(self) -> Gtk.ScrolledWindow:
         scroll = Gtk.ScrolledWindow()
@@ -516,24 +559,10 @@ class FanatecControlWindow(Adw.ApplicationWindow):
         scroll.set_child(outer)
 
         top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
+        top.set_homogeneous(True)
         outer.append(top)
 
-        # Left: Live Rotating Steering Wheel
-        w_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        w_card.add_css_class("panel-card")
-        w_card.set_hexpand(True)
-        wl = Gtk.Label(label="LIVE STEERING ANGLE", xalign=0)
-        wl.add_css_class("section-label")
-        w_card.append(wl)
-        self._wheel_view = SteeringWheelView()
-        w_card.append(self._wheel_view)
-        top.append(w_card)
-
-        # Right: Joystick/FunkySwitch + FFB/LED Quick Test
-        r_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
-        r_col.set_size_request(390, -1)
-        top.append(r_col)
-
+        # Left: Analog Joystick & FunkySwitch
         j_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         j_card.add_css_class("panel-card")
         jl = Gtk.Label(label="ANALOG JOYSTICK & FUNKYSWITCH", xalign=0)
@@ -541,8 +570,9 @@ class FanatecControlWindow(Adw.ApplicationWindow):
         j_card.append(jl)
         self._joy_view = JoystickView()
         j_card.append(self._joy_view)
-        r_col.append(j_card)
+        top.append(j_card)
 
+        # Right: FFB & LED Test
         f_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         f_card.add_css_class("panel-card")
         fl = Gtk.Label(label="FORCE FEEDBACK & LED TEST (USES FF %)", xalign=0)
@@ -554,7 +584,7 @@ class FanatecControlWindow(Adw.ApplicationWindow):
         led_b.set_halign(Gtk.Align.START)
         led_b.connect("clicked", self._on_led_sweep)
         f_card.append(led_b)
-        r_col.append(f_card)
+        top.append(f_card)
 
         # Bottom: Buttons & Rotary Dials Matrix
         btn_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
@@ -581,56 +611,6 @@ class FanatecControlWindow(Adw.ApplicationWindow):
         self._recent_lbl.add_css_class("dim-label")
         btn_card.append(self._recent_lbl)
         outer.append(btn_card)
-
-        return scroll
-
-    # ------------------------------------------------------------------
-    # Page 3: Pedals (Dedicated Fanatec Pedals Tab)
-    # ------------------------------------------------------------------
-    def _build_pedals_page(self) -> Gtk.ScrolledWindow:
-        scroll = Gtk.ScrolledWindow()
-        outer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
-        outer.set_margin_top(16)
-        outer.set_margin_bottom(20)
-        outer.set_margin_start(20)
-        outer.set_margin_end(20)
-        scroll.set_child(outer)
-
-        # Left: Large Linear Pedal Bars
-        p_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        p_card.add_css_class("panel-card")
-        p_card.set_hexpand(True)
-        p_hdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        pl = Gtk.Label(label="LIVE LINEAR PEDAL INPUTS (16-BIT)", xalign=0)
-        pl.add_css_class("section-label")
-        pl.set_hexpand(True)
-        p_hdr.append(pl)
-        self._two_pedal_btn = Gtk.ToggleButton(label="2-Pedal")
-        self._two_pedal_btn.set_active(True)
-        self._two_pedal_btn.connect("toggled", self._on_two_pedal_toggled)
-        p_hdr.append(self._two_pedal_btn)
-        p_card.append(p_hdr)
-
-        self._pedal_view = PedalBarView()
-        self._pedal_view.set_content_height(340)
-        p_card.append(self._pedal_view)
-
-        self._pedal_raw_lbl = Gtk.Label(label="Brake: 0%  •  Gas: 0%", xalign=0.5)
-        self._pedal_raw_lbl.add_css_class("value-readout")
-        p_card.append(self._pedal_raw_lbl)
-        outer.append(p_card)
-
-        # Right: CSL Pedals visual + Brake tuning
-        r_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
-        r_card.add_css_class("panel-card")
-        r_card.set_size_request(360, -1)
-        rl = Gtk.Label(label="CSL PEDALS SETTINGS", xalign=0)
-        rl.add_css_class("section-label")
-        r_card.append(rl)
-        r_card.append(_load_picture("pedals_csl.png", 260, 165))
-        r_card.append(self._make_tuning_row("brF", "Brake Force (brF)", "Load-cell / brake threshold", 0, 100, 1, "%"))
-        r_card.append(self._make_tuning_row("BLI", "Brake Level Indicator (BLI)", "Wheel rumble/LED trigger (101 = OFF)", 0, 101, 1, "%"))
-        outer.append(r_card)
 
         return scroll
 
@@ -979,12 +959,14 @@ class FanatecControlWindow(Adw.ApplicationWindow):
             ok, msg = self.monitor.test_constant_nudge(1, pct)
         else:
             ok, msg = self.monitor.test_sine_rumble(pct)
-        self._toast(msg if not ok else f"FFB {kind} test at {pct}%")
+        if not ok:
+            self._toast(msg)
 
     def _on_led_sweep(self, *_args) -> None:
         def _worker() -> None:
             ok, msg = self.hw.run_led_sweep()
-            GLib.idle_add(self._toast, msg)
+            if not ok:
+                GLib.idle_add(self._toast, msg)
         threading.Thread(target=_worker, daemon=True).start()
 
     def _on_two_pedal_toggled(self, btn: Gtk.ToggleButton) -> None:
@@ -1009,7 +991,7 @@ class FanatecControlWindow(Adw.ApplicationWindow):
         self._ov_base_fw.set_label(f"USB {info.usb_id or '—'}  •  Base FW {info.fw_base}")
         self._ov_rim_name.set_label(info.rim_name)
         self._ov_rim_fw.set_label(f"Rim ID {info.rim_id or '—'}  •  Rim FW {info.fw_rim}  •  {len(info.led_paths)} RGB LEDs")
-        _set_picture_file(self._ov_rim_pic, info.rim_asset, 200, 125)
+        _set_picture_file(self._ov_rim_pic, info.rim_asset, 95, 68)
 
         self._side_base.set_label(info.base_name)
         self._side_rim.set_label(info.rim_name)
