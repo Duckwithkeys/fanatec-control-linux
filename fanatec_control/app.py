@@ -559,10 +559,24 @@ class FanatecControlWindow(Adw.ApplicationWindow):
         scroll.set_child(outer)
 
         top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
-        top.set_homogeneous(True)
         outer.append(top)
 
-        # Left: Analog Joystick & FunkySwitch
+        # Left: Live Rotating Steering Wheel (also shown on Steering Wheel page)
+        w_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        w_card.add_css_class("panel-card")
+        w_card.set_hexpand(True)
+        wl = Gtk.Label(label="STEERING WHEEL POSITION", xalign=0)
+        wl.add_css_class("section-label")
+        w_card.append(wl)
+        self._wheel_view_tab = SteeringWheelView()
+        w_card.append(self._wheel_view_tab)
+        top.append(w_card)
+
+        # Right: Analog Joystick/FunkySwitch + FFB & LED Test
+        r_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        r_col.set_size_request(390, -1)
+        top.append(r_col)
+
         j_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         j_card.add_css_class("panel-card")
         jl = Gtk.Label(label="ANALOG JOYSTICK & FUNKYSWITCH", xalign=0)
@@ -570,9 +584,8 @@ class FanatecControlWindow(Adw.ApplicationWindow):
         j_card.append(jl)
         self._joy_view = JoystickView()
         j_card.append(self._joy_view)
-        top.append(j_card)
+        r_col.append(j_card)
 
-        # Right: FFB & LED Test
         f_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         f_card.add_css_class("panel-card")
         fl = Gtk.Label(label="FORCE FEEDBACK & LED TEST (USES FF %)", xalign=0)
@@ -584,7 +597,7 @@ class FanatecControlWindow(Adw.ApplicationWindow):
         led_b.set_halign(Gtk.Align.START)
         led_b.connect("clicked", self._on_led_sweep)
         f_card.append(led_b)
-        top.append(f_card)
+        r_col.append(f_card)
 
         # Bottom: Buttons & Rotary Dials Matrix
         btn_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
@@ -1014,7 +1027,9 @@ class FanatecControlWindow(Adw.ApplicationWindow):
         self._perm_banner.set_revealed(needs_perm)
         self._compat_banner.set_revealed(info.is_compat_mode)
 
-        self._wheel_view.set_image((ASSETS_DIR / info.rim_asset) if info.rim_asset else None)
+        rim_img_path = (ASSETS_DIR / info.rim_asset) if info.rim_asset else None
+        self._wheel_view.set_image(rim_img_path)
+        self._wheel_view_tab.set_image(rim_img_path)
 
         for asset, (card, badge) in self._garage_cards.items():
             is_cur = bool(info.rim_asset) and (asset == info.rim_asset) and bool(info.hid_path)
@@ -1061,6 +1076,7 @@ class FanatecControlWindow(Adw.ApplicationWindow):
     def _poll_inputs(self) -> bool:
         st = self.monitor.snapshot()
         self._wheel_view.set_angle(st.steering_norm, self.hw.info.range_deg)
+        self._wheel_view_tab.set_angle(st.steering_norm, self.hw.info.range_deg)
         self._pedal_view.set_values(st.accel, st.brake, st.clutch)
         if self._two_pedal_btn.get_active():
             self._pedal_raw_lbl.set_label(
