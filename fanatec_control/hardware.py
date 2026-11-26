@@ -280,8 +280,9 @@ class FanatecHardware:
             f"EOF\n"
             f"udevadm control --reload-rules\n"
             f"udevadm trigger --subsystem-match=ftec_tuning --subsystem-match=leds --subsystem-match=hid\n"
-            f"chmod 666 /sys/class/ftec_tuning/*/* 2>/dev/null || true\n"
-            f"chmod 666 /sys/bus/hid/drivers/fanatec/*/ftec_wheel/*/*/brightness /sys/bus/hid/drivers/fanatec/*/ftec_wheel/*/*/multi_intensity 2>/dev/null || true\n"
+            f"chmod 755 /sys/bus/hid/drivers/fanatec/0003:* /sys/class/ftec_tuning/* /sys/class/ftec_wheel/* 2>/dev/null || true\n"
+            f"for d in /sys/class/ftec_tuning/*; do [ -d \"$d\" ] && find \"$d/\" -maxdepth 1 -type f -exec chmod 666 {{}} + 2>/dev/null || true; done\n"
+            f"for d in /sys/class/ftec_wheel/*; do [ -d \"$d\" ] && find \"$d/\" -maxdepth 2 -type f \\( -name brightness -o -name multi_intensity \\) -exec chmod 666 {{}} + 2>/dev/null || true; done\n"
         )
         try:
             res = subprocess.run(
