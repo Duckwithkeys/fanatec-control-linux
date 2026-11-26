@@ -368,6 +368,7 @@ class FanatecHardware:
 
         if len(rpm_leds) == 1:
             # Single-LED RevStripe (e.g. CSL P1 V2): cycle Green -> Yellow -> Red -> Blue -> White
+            # Toggle brightness 0->max and separate display writes to avoid HID report collision
             stripe = rpm_leds[0]
             cycle = [
                 ((0, 255, 0), 111),
@@ -377,11 +378,14 @@ class FanatecHardware:
                 ((255, 255, 255), 888),
             ]
             for (r, g, b), dval in cycle:
+                self.set_led_rgb(stripe, 0, 0, 0, False)
+                time.sleep(0.03)
                 if self.set_led_rgb(stripe, r, g, b, True):
                     ok_any = True
+                time.sleep(0.18)
                 if has_display:
                     self.set_display(dval)
-                time.sleep(0.22)
+                time.sleep(0.15)
         else:
             for i, p in enumerate(rpm_leds):
                 r, g, b = colors[i % len(colors)]
