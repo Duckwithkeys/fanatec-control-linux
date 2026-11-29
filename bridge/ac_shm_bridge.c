@@ -11,6 +11,7 @@
 #include <windows.h>
 #include <winsock2.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #pragma pack(push, 4)
@@ -106,6 +107,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmdLine, int nCmdSh
     int idle_ticks = 0;
     int32_t last_pkt = -1;
     int logged_connect = 0;
+    int logged_samples = 0;
 
     /* Write a tiny startup marker inside C:\ so we can verify bridge ran inside Proton */
     {
@@ -183,6 +185,21 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmdLine, int nCmdSh
 
                 sendto(sock, (const char *)&og, sizeof(og), 0,
                        (const struct sockaddr *)&dst, sizeof(dst));
+
+                if (logged_samples < 5 && (hdr.rpms > 0 || hdr.speedKmh > 0.1f || logged_samples == 0)) {
+                    logged_samples++;
+                    HANDLE hf = CreateFileA("C:\\ac_shm_bridge.log", FILE_APPEND_DATA, FILE_SHARE_READ,
+                                            NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+                    if (hf != INVALID_HANDLE_VALUE) {
+                        char buf[160];
+                        int n = snprintf(buf, sizeof(buf),
+                                         "sample pkt=%d gear=%d rpm=%d kmh=%.1f gas=%.2f\r\n",
+                                         hdr.packetId, hdr.gear, hdr.rpms, hdr.speedKmh, hdr.gas);
+                        DWORD wr = 0;
+                        if (n > 0) WriteFile(hf, buf, (DWORD)n, &wr, NULL);
+                        CloseHandle(hf);
+                    }
+                }
             } else {
                 idle_ticks++;
                 if (idle_ticks > 300) {
