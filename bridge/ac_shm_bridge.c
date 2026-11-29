@@ -104,29 +104,54 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmdLine, int nCmdSh
     const uint8_t *view = NULL;
     char car_tag[4] = {'A', 'C', ' ', ' '};
     int idle_ticks = 0;
-    int seen_game = 0;
     int32_t last_pkt = -1;
+    int logged_connect = 0;
+
+    /* Write a tiny startup marker inside C:\ so we can verify bridge ran inside Proton */
+    {
+        HANDLE hf = CreateFileA("C:\\ac_shm_bridge.log", GENERIC_WRITE, FILE_SHARE_READ,
+                                NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (hf != INVALID_HANDLE_VALUE) {
+            const char *msg = "ac_shm_bridge started\r\n";
+            DWORD wr = 0;
+            WriteFile(hf, msg, (DWORD)strlen(msg), &wr, NULL);
+            CloseHandle(hf);
+        }
+    }
 
     for (;;) {
         if (!view) {
-            hMap = OpenFileMappingA(FILE_MAP_READ, FALSE, "Local\\acevo_pmf_physics");
-            if (hMap) {
-                memcpy(car_tag, "ACEV", 4);
-            } else {
-                hMap = OpenFileMappingA(FILE_MAP_READ, FALSE, "Local\\acpmf_physics");
+            const char *names[4] = {
+                "Local\\acevo_pmf_physics",
+                "acevo_pmf_physics",
+                "Local\\acpmf_physics",
+                "acpmf_physics"
+            };
+            for (int i = 0; i < 4 && !hMap; ++i) {
+                hMap = OpenFileMappingA(FILE_MAP_READ, FALSE, names[i]);
                 if (hMap) {
-                    memcpy(car_tag, "ACRL", 4);
+                    memcpy(car_tag, (i < 2) ? "ACEV" : "ACRL", 4);
                 }
             }
             if (hMap) {
-                view = (const uint8_t *)MapViewOfFile(hMap, FILE_MAP_READ, 0, 0, 512);
+                view = (const uint8_t *)MapViewOfFile(hMap, FILE_MAP_READ, 0, 0, 0);
                 if (!view) {
                     CloseHandle(hMap);
                     hMap = NULL;
                 } else {
-                    seen_game = 1;
                     idle_ticks = 0;
                     last_pkt = -1;
+                    if (!logged_connect) {
+                        logged_connect = 1;
+                        HANDLE hf = CreateFileA("C:\\ac_shm_bridge.log", FILE_APPEND_DATA, FILE_SHARE_READ,
+                                                NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+                        if (hf != INVALID_HANDLE_VALUE) {
+                            const char *msg = (car_tag[2] == 'E') ? "connected: ACEV\r\n" : "connected: ACRL\r\n";
+                            DWORD wr = 0;
+                            WriteFile(hf, msg, (DWORD)strlen(msg), &wr, NULL);
+                            CloseHandle(hf);
+                        }
+                    }
                 }
             }
         }
