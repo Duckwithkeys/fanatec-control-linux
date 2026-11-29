@@ -2,3 +2,4 @@
 SUBSYSTEM=="ftec_tuning", ACTION=="add|change", RUN+="/bin/sh -c 'chmod 666 /sys%p/advanced_mode /sys%p/CENTER /sys%p/RESET /sys%p/SLOT /sys%p/SEN /sys%p/FF /sys%p/SHO /sys%p/BLI /sys%p/DRI /sys%p/FOR /sys%p/SPR /sys%p/DPR /sys%p/NDP /sys%p/NFR /sys%p/brF /sys%p/FEI /sys%p/INT /sys%p/NIN /sys%p/FUL /sys%p/FFS /sys%p/ACP 2>/dev/null || true'"
 SUBSYSTEM=="leds", KERNEL=="0003:0EB7:*", ACTION=="add|change", RUN+="/bin/sh -c 'chmod 666 /sys%p/brightness /sys%p/multi_intensity 2>/dev/null || true'"
 SUBSYSTEM=="hid", DRIVER=="fanatec", ACTION=="add|change", RUN+="/bin/sh -c 'chmod 666 /sys%p/range /sys%p/display /sys%p/load /sys%p/rumble 2>/dev/null || true'"
+KERNEL=="hidraw*", ATTRS{idVendor}=="0eb7", MODE="0666"

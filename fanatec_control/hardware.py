@@ -44,6 +44,7 @@ UDEV_RULE_CONTENT = """# Fanatec Control Linux - allow non-root users to read/wr
 SUBSYSTEM=="ftec_tuning", ACTION=="add|change", RUN+="/bin/sh -c 'chmod 666 /sys%p/advanced_mode /sys%p/CENTER /sys%p/RESET /sys%p/SLOT /sys%p/SEN /sys%p/FF /sys%p/SHO /sys%p/BLI /sys%p/DRI /sys%p/FOR /sys%p/SPR /sys%p/DPR /sys%p/NDP /sys%p/NFR /sys%p/brF /sys%p/FEI /sys%p/INT /sys%p/NIN /sys%p/FUL /sys%p/FFS /sys%p/ACP 2>/dev/null || true'"
 SUBSYSTEM=="leds", KERNEL=="0003:0EB7:*", ACTION=="add|change", RUN+="/bin/sh -c 'chmod 666 /sys%p/brightness /sys%p/multi_intensity 2>/dev/null || true'"
 SUBSYSTEM=="hid", DRIVER=="fanatec", ACTION=="add|change", RUN+="/bin/sh -c 'chmod 666 /sys%p/range /sys%p/display /sys%p/load /sys%p/rumble 2>/dev/null || true'"
+KERNEL=="hidraw*", ATTRS{idVendor}=="0eb7", MODE="0666"
 """
 
 
@@ -419,7 +420,7 @@ class FanatecHardware:
             f"chmod 755 /sys/class/ftec_tuning /sys/class/ftec_wheel /sys/bus/hid/drivers/fanatec/0003:* 2>/dev/null || true\n"
             f"chmod 755 /sys/class/ftec_tuning/* /sys/class/ftec_wheel/* 2>/dev/null || true\n"
             f"udevadm control --reload-rules\n"
-            f"udevadm trigger --subsystem-match=ftec_tuning --subsystem-match=leds --subsystem-match=hid\n"
+            f"udevadm trigger --subsystem-match=ftec_tuning --subsystem-match=leds --subsystem-match=hid --subsystem-match=hidraw\n"
             f"udevadm settle --timeout=3 2>/dev/null || true\n"
             f"for d in /sys/class/ftec_tuning/*; do [ -d \"$d\" ] && find \"$d/\" -maxdepth 1 -type f -exec chmod 666 {{}} + 2>/dev/null || true; done\n"
             f"for d in /sys/class/leds/0003:0EB7:*; do [ -d \"$d\" ] && chmod 666 \"$d/brightness\" \"$d/multi_intensity\" 2>/dev/null || true; done\n"
