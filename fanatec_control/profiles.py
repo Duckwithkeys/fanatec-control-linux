@@ -25,6 +25,14 @@ STARTER_PROFILES: Dict[str, Dict[str, int]] = {
         "SEN": 900, "FF": 75, "FFS": 1, "NDP": 10, "NFR": 0, "NIN": 0,
         "INT": 3, "FEI": 90, "FOR": 100, "SPR": 100, "DPR": 50, "FUL": 50, "brF": 45,
     },
+    "Assetto Corsa EVO (1080°)": {
+        "SEN": 1080, "FF": 100, "FFS": 1, "NDP": 20, "NFR": 3, "NIN": 0,
+        "INT": 3, "FEI": 100, "FOR": 100, "SPR": 100, "DPR": 100, "FUL": 50, "brF": 55,
+    },
+    "Assetto Corsa Rally (540°)": {
+        "SEN": 540, "FF": 100, "FFS": 0, "NDP": 15, "NFR": 5, "NIN": 0,
+        "INT": 2, "FEI": 100, "FOR": 100, "SPR": 100, "DPR": 100, "FUL": 60, "brF": 55,
+    },
 }
 
 
@@ -39,10 +47,10 @@ class ProfileManager:
         self._ensure_starters()
 
     def _ensure_starters(self) -> None:
-        if any(self.profiles_dir.glob("*.json")):
-            return
         for name, values in STARTER_PROFILES.items():
-            self.save(name, values)
+            path = self.profiles_dir / f"{self._slug(name)}.json"
+            if not path.exists():
+                self.save(name, values)
 
     @staticmethod
     def _slug(name: str) -> str:

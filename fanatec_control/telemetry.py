@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
+import os
+import shutil
 import socket
 import struct
+import subprocess
 import threading
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Dict, Optional, Tuple
 
 from .hardware import FanatecHardware
+
+BRIDGE_EXE = Path(__file__).resolve().parent.parent / "bridge" / "ac_shm_bridge.exe"
+AC_PROC_MARKERS = ("AssettoCorsaEVO.exe", "acr.exe")
 
 # Standard LFS / BeamNG OutGauge struct (92 bytes; optional 4-byte id = 96 bytes)
 OUTGAUGE_FMT = "<I4sH2B7f2I3f16s16s"
@@ -27,6 +34,7 @@ DL_ABS = 0x0400
 class TelemetryState:
     active: bool = False
     receiving: bool = False
+    source_name: str = ""
     rpm: float = 0.0
     max_rpm: float = 7000.0
     speed_ms: float = 0.0
@@ -52,6 +60,9 @@ class BeamNGTelemetry:
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
+        self._bridge_thread: Optional[threading.Thread] = None
+        self._bridge_proc: Optional[subprocess.Popen] = None
+        self._attached_pid: Optional[str] = None
         self._sock: Optional[socket.socket] = None
 
         self._last_car = ""
@@ -80,7 +91,9 @@ class BeamNGTelemetry:
         self._last_disp_val = -9999
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
-        return True, f"Listening for BeamNG OutGauge on UDP {self.port}"
+        self._bridge_thread = threading.Thread(target=self._watch_proton_games, daemon=True)
+        self._bridge_thread.start()
+        return True, f"Listening for Sim Telemetry on UDP {self.port}"
 
     def stop(self) -> None:
         self._stop.set()
@@ -90,11 +103,21 @@ class BeamNGTelemetry:
             except OSError:
                 pass
             self._sock = None
+        if self._bridge_proc and self._bridge_proc.poll() is None:
+            try:
+                self._bridge_proc.terminate()
+            except OSError:
+                pass
+        self._bridge_proc = None
+        self._attached_pid = None
         if self._thread and self._thread.is_alive():
             self._thread.join(timeout=1.0)
+        if self._bridge_thread and self._bridge_thread.is_alive():
+            self._bridge_thread.join(timeout=1.0)
         with self._lock:
             self.state.active = False
             self.state.receiving = False
+            self.state.source_name = ""
         self._clear_outputs()
 
     def snapshot(self) -> TelemetryState:
@@ -102,6 +125,7 @@ class BeamNGTelemetry:
             return TelemetryState(
                 active=self.state.active,
                 receiving=self.state.receiving,
+                source_name=self.state.source_name,
                 rpm=self.state.rpm,
                 max_rpm=self.state.max_rpm,
                 speed_ms=self.state.speed_ms,
@@ -232,9 +256,17 @@ class BeamNGTelemetry:
             elif rpm > self._learned_max_rpm:
                 self._learned_max_rpm = rpm
 
+            if car == "ACEV":
+                src_name = "AC EVO"
+            elif car == "ACRL":
+                src_name = "AC Rally"
+            else:
+                src_name = "BeamNG"
+
             now = time.monotonic()
             with self._lock:
                 self.state.receiving = True
+                self.state.source_name = src_name
                 self.state.rpm = rpm
                 self.state.max_rpm = self._learned_max_rpm
                 self.state.speed_ms = speed_ms
@@ -264,3 +296,65 @@ class BeamNGTelemetry:
             if (now - last_hw_update) >= 0.045:  # ~22 Hz smooth LED/display updates
                 self._update_hardware(snap, now)
                 last_hw_update = now
+
+    def _find_ac_proton_process(self) -> Optional[Tuple[str, Dict[str, str]]]:
+        """Scan /proc for running AC EVO or AC Rally Proton processes and read their env."""
+        proc_root = Path("/proc")
+        for entry in proc_root.iterdir():
+            if not entry.name.isdigit():
+                continue
+            try:
+                cmd = (entry / "cmdline").read_bytes().decode("utf-8", errors="ignore")
+                if not any(m in cmd for m in AC_PROC_MARKERS):
+                    continue
+                raw_env = (entry / "environ").read_bytes().split(b"\x00")
+                env: Dict[str, str] = {}
+                for item in raw_env:
+                    if b"=" in item:
+                        k, v = item.split(b"=", 1)
+                        env[k.decode("utf-8", errors="ignore")] = v.decode("utf-8", errors="ignore")
+                if "WINEPREFIX" in env or "STEAM_COMPAT_DATA_PATH" in env:
+                    return entry.name, env
+            except OSError:
+                continue
+        return None
+
+    def _watch_proton_games(self) -> None:
+        """Auto-attach ac_shm_bridge.exe inside AC EVO / AC Rally's Proton prefix."""
+        while not self._stop.is_set():
+            if BRIDGE_EXE.exists():
+                found = self._find_ac_proton_process()
+                if found:
+                    pid, game_env = found
+                    bridge_alive = self._bridge_proc is not None and self._bridge_proc.poll() is None
+                    if pid != self._attached_pid or not bridge_alive:
+                        wine_bin = shutil.which("wine", path=game_env.get("PATH", "")) or shutil.which("wine64", path=game_env.get("PATH", ""))
+                        if not wine_bin:
+                            # Fallback to Proton Experimental / Proton 11
+                            for p in (
+                                Path.home() / ".local/share/Steam/steamapps/common/Proton - Experimental/files/bin/wine",
+                                Path.home() / ".local/share/Steam/steamapps/common/Proton 11.0/files/bin/wine",
+                            ):
+                                if p.exists():
+                                    wine_bin = str(p)
+                                    break
+                        if wine_bin:
+                            run_env = os.environ.copy()
+                            for k in ("WINEPREFIX", "WINEESYNC", "WINEFSYNC", "WINESERVER", "WINELOADER", "LD_LIBRARY_PATH", "PATH"):
+                                if k in game_env:
+                                    run_env[k] = game_env[k]
+                            if "WINEPREFIX" not in run_env and "STEAM_COMPAT_DATA_PATH" in game_env:
+                                run_env["WINEPREFIX"] = os.path.join(game_env["STEAM_COMPAT_DATA_PATH"], "pfx")
+                            try:
+                                self._bridge_proc = subprocess.Popen(
+                                    [wine_bin, str(BRIDGE_EXE), str(self.port)],
+                                    env=run_env,
+                                    stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL,
+                                )
+                                self._attached_pid = pid
+                            except OSError:
+                                pass
+                else:
+                    self._attached_pid = None
+            self._stop.wait(2.5)

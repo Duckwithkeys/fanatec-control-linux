@@ -546,14 +546,14 @@ class FanatecControlWindow(Adw.ApplicationWindow):
 
         outer.append(quick)
 
-        # BeamNG.drive Live Telemetry Card (OutGauge UDP 4444 -> RPM LEDs & Display)
+        # Live Sim Telemetry Card (BeamNG.drive, Assetto Corsa EVO, Assetto Corsa Rally)
         tel_card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
         tel_card.add_css_class("panel-card")
         t_left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
         t_left.set_hexpand(True)
-        tl_hdr = Gtk.Label(label="BEAMNG.DRIVE LIVE TELEMETRY (RPM LEDs & DISPLAY)", xalign=0)
+        tl_hdr = Gtk.Label(label="LIVE SIM TELEMETRY (BEAMNG • AC EVO • AC RALLY)", xalign=0)
         tl_hdr.add_css_class("section-label")
-        self._tel_status_lbl = Gtk.Label(label="Waiting for BeamNG OutGauge (UDP 4444)...", xalign=0)
+        self._tel_status_lbl = Gtk.Label(label="Waiting for BeamNG / AC EVO / AC Rally...", xalign=0)
         self._tel_status_lbl.add_css_class("dim-label")
         t_left.append(tl_hdr)
         t_left.append(self._tel_status_lbl)
@@ -1027,7 +1027,7 @@ class FanatecControlWindow(Adw.ApplicationWindow):
                 self._toast(msg)
                 self._tel_status_lbl.set_label(msg)
                 return True
-            self._tel_status_lbl.set_label("Listening for BeamNG OutGauge on UDP 4444...")
+            self._tel_status_lbl.set_label("Waiting for BeamNG / AC EVO / AC Rally...")
         else:
             self.telemetry.stop()
             self._tel_status_lbl.set_label("Telemetry paused")
@@ -1181,17 +1181,18 @@ class FanatecControlWindow(Adw.ApplicationWindow):
         if st.recent_events:
             self._recent_lbl.set_label("Recent: " + "  |  ".join(list(st.recent_events)[:5]))
 
-        # Update live BeamNG telemetry status readout
+        # Update live sim telemetry status readout
         tst = self.telemetry.snapshot()
         if tst.active and tst.receiving:
             mph = int(round(tst.speed_ms * 2.23694))
             kmh = int(round(tst.speed_ms * 3.6))
             gear_s = "R" if tst.gear == 0 else ("N" if tst.gear == 1 else str(tst.gear - 1))
+            src = f" ({tst.source_name})" if tst.source_name else ""
             self._tel_status_lbl.set_label(
-                f"LIVE  •  {int(tst.rpm):,} RPM  •  {mph} MPH ({kmh} KM/H)  •  Gear {gear_s}"
+                f"LIVE{src}  •  {int(tst.rpm):,} RPM  •  {mph} MPH ({kmh} KM/H)  •  Gear {gear_s}"
             )
         elif tst.active:
-            self._tel_status_lbl.set_label("Listening for BeamNG OutGauge on UDP 4444...")
+            self._tel_status_lbl.set_label("Waiting for BeamNG / AC EVO / AC Rally...")
         return True
 
 
