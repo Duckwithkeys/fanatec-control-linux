@@ -170,11 +170,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmdLine, int nCmdSh
             }
             Sleep(16); /* ~60 Hz */
         } else {
-            idle_ticks++;
-            /* If we saw a game and it has been gone for >10s, exit cleanly */
-            if (seen_game && idle_ticks > 40) break;
-            /* If no game ever appeared within 30s, exit cleanly */
-            if (!seen_game && idle_ticks > 120) break;
+            /* Stay alive waiting in menus until track loads; Proton terminates us when game exits */
             Sleep(250);
         }
     }
