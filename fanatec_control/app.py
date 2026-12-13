@@ -546,14 +546,14 @@ class FanatecControlWindow(Adw.ApplicationWindow):
 
         outer.append(quick)
 
-        # Live Sim Telemetry Card (BeamNG.drive, Assetto Corsa EVO, Assetto Corsa Rally)
+        # Live Sim Telemetry Card (Assetto Corsa, AC EVO, AC Rally, BeamNG.drive)
         tel_card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
         tel_card.add_css_class("panel-card")
         t_left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
         t_left.set_hexpand(True)
-        tl_hdr = Gtk.Label(label="LIVE SIM TELEMETRY (BEAMNG • AC EVO • AC RALLY)", xalign=0)
+        tl_hdr = Gtk.Label(label="LIVE SIM TELEMETRY (AC • AC EVO • AC RALLY • BEAMNG)", xalign=0)
         tl_hdr.add_css_class("section-label")
-        self._tel_status_lbl = Gtk.Label(label="Waiting for BeamNG / AC EVO / AC Rally...", xalign=0)
+        self._tel_status_lbl = Gtk.Label(label="Waiting for Assetto Corsa / AC EVO / AC Rally / BeamNG...", xalign=0)
         self._tel_status_lbl.add_css_class("dim-label")
         t_left.append(tl_hdr)
         t_left.append(self._tel_status_lbl)
@@ -1027,7 +1027,7 @@ class FanatecControlWindow(Adw.ApplicationWindow):
                 self._toast(msg)
                 self._tel_status_lbl.set_label(msg)
                 return True
-            self._tel_status_lbl.set_label("Waiting for BeamNG / AC EVO / AC Rally...")
+            self._tel_status_lbl.set_label("Waiting for Assetto Corsa / AC EVO / AC Rally / BeamNG...")
         else:
             self.telemetry.stop()
             self._tel_status_lbl.set_label("Telemetry paused")
@@ -1188,11 +1188,24 @@ class FanatecControlWindow(Adw.ApplicationWindow):
             kmh = int(round(tst.speed_ms * 3.6))
             gear_s = "R" if tst.gear == 0 else ("N" if tst.gear == 1 else str(tst.gear - 1))
             src = f" ({tst.source_name})" if tst.source_name else ""
+            badges: List[str] = []
+            flag_names = {1: "BLUE FLAG", 2: "YELLOW FLAG", 3: "BLACK FLAG", 4: "WHITE FLAG", 5: "CHECKERED", 6: "PENALTY"}
+            if tst.track_flag in flag_names:
+                badges.append(flag_names[tst.track_flag])
+            if tst.pit_limiter:
+                badges.append("PIT LIMITER")
+            if tst.drs_enabled:
+                badges.append("DRS OPEN")
+            elif tst.drs_available:
+                badges.append("DRS AVAIL")
+            if tst.lockup_fl or tst.lockup_fr:
+                badges.append("LOCKUP")
+            badge_s = f"  •  {' | '.join(badges)}" if badges else ""
             self._tel_status_lbl.set_label(
-                f"LIVE{src}  •  {int(tst.rpm):,} RPM  •  {mph} MPH ({kmh} KM/H)  •  Gear {gear_s}"
+                f"LIVE{src}  •  {int(tst.rpm):,}/{int(tst.max_rpm):,} RPM  •  {mph} MPH ({kmh} KM/H)  •  Gear {gear_s}{badge_s}"
             )
         elif tst.active:
-            self._tel_status_lbl.set_label("Waiting for BeamNG / AC EVO / AC Rally...")
+            self._tel_status_lbl.set_label("Waiting for Assetto Corsa / AC EVO / AC Rally / BeamNG...")
         return True
 
 

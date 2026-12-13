@@ -25,6 +25,18 @@ STARTER_PROFILES: Dict[str, Dict[str, int]] = {
         "SEN": 900, "FF": 75, "FFS": 1, "NDP": 10, "NFR": 0, "NIN": 0,
         "INT": 3, "FEI": 90, "FOR": 100, "SPR": 100, "DPR": 50, "FUL": 50, "brF": 45,
     },
+    "Assetto Corsa - F1 / Open-Wheel (360°)": {
+        "SEN": 360, "FF": 100, "FFS": 1, "NDP": 15, "NFR": 2, "NIN": 0,
+        "INT": 2, "FEI": 100, "FOR": 100, "SPR": 100, "DPR": 100, "FUL": 75, "brF": 65,
+    },
+    "Assetto Corsa - GT3 / Track (540°)": {
+        "SEN": 540, "FF": 100, "FFS": 1, "NDP": 20, "NFR": 3, "NIN": 2,
+        "INT": 3, "FEI": 100, "FOR": 100, "SPR": 100, "DPR": 100, "FUL": 65, "brF": 55,
+    },
+    "Assetto Corsa - Street / Auto (900°)": {
+        "SEN": 900, "FF": 100, "FFS": 1, "NDP": 20, "NFR": 3, "NIN": 3,
+        "INT": 4, "FEI": 100, "FOR": 100, "SPR": 100, "DPR": 100, "FUL": 55, "brF": 50,
+    },
     "Assetto Corsa EVO (1080°)": {
         "SEN": 1080, "FF": 100, "FFS": 1, "NDP": 20, "NFR": 3, "NIN": 0,
         "INT": 3, "FEI": 100, "FOR": 100, "SPR": 100, "DPR": 100, "FUL": 50, "brF": 55,
