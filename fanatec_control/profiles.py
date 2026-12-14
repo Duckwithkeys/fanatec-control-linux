@@ -45,6 +45,10 @@ STARTER_PROFILES: Dict[str, Dict[str, int]] = {
         "SEN": 540, "FF": 100, "FFS": 0, "NDP": 15, "NFR": 5, "NIN": 0,
         "INT": 2, "FEI": 100, "FOR": 100, "SPR": 100, "DPR": 100, "FUL": 60, "brF": 55,
     },
+    "Forza Horizon 6 (900°)": {
+        "SEN": 900, "FF": 100, "FFS": 1, "NDP": 25, "NFR": 5, "NIN": 5,
+        "INT": 4, "FEI": 90, "FOR": 100, "SPR": 100, "DPR": 100, "FUL": 60, "brF": 50,
+    },
 }
 
 
